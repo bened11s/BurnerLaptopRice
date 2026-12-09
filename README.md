@@ -1,0 +1,2 @@
+# BurnerLaptopRice
+Hyprbloat :-)
