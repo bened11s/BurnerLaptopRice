@@ -1,11 +1,15 @@
-/* BurnerLaptopRice · waybar (Stil: bintang default) */
+/* BurnerLaptopRice · waybar
+ * Vorlage – wird von `rice-appearance render` nach style.css geschrieben.
+ * Platzhalter: 20 0.86 JetBrainsMono Nerd Font Propo 500 96
+ */
 @import "colors.css";
 
 * {
     font-family: "JetBrainsMono Nerd Font Propo";
-    font-weight: bold;
+    font-weight: 500;
     min-height: 0;
-    font-size: 98%;
+    font-size: 96%;
+    letter-spacing: 0.2px;
     font-feature-settings: '"zero", "ss01", "ss02", "ss03", "ss04", "ss05", "cv31"';
 }
 
@@ -18,23 +22,26 @@ window#waybar.empty #window {
 }
 
 tooltip {
-    color: @inverse_surface;
-    background: rgba(0, 0, 0, 0.8);
+    color: @on_surface;
+    background-color: alpha(@surface_container, 0.96);
+    border: 1px solid alpha(@outline_variant, 0.7);
     border-radius: 20px;
+    padding: 6px 10px;
 }
 
 tooltip label {
-    color: @inverse_surface;
+    color: @on_surface;
 }
 
-/* ----- Modulgruppen: drei Pillen ----- */
+/* ----- Modulgruppen: schwebende Karten wie die Notch ----- */
 .modules-left,
 .modules-center,
 .modules-right {
-    background-color: rgba(0, 0, 0, 0.5);
-    color: @secondary;
+    background-color: alpha(@surface_container, 0.86);
+    color: @on_surface_variant;
+    border: 1px solid alpha(@outline_variant, 0.55);
     border-radius: 20px;
-    padding: 2px 4px;
+    padding: 2px 6px;
 }
 
 /* ----- Workspaces ----- */
@@ -42,28 +49,26 @@ tooltip label {
     color: @outline;
     box-shadow: none;
     text-shadow: none;
-    padding: 0px 4px;
-    border-radius: 9px;
-    animation: gradient_f 20s ease-in infinite;
-    transition: all 0.5s cubic-bezier(.55, -0.68, .48, 1.682);
+    padding: 2px 6px;
+    margin: 1px 0px;
+    border-radius: 10px;
+    transition: all 0.25s ease;
 }
 
 #workspaces button:hover {
-    color: @on_secondary_fixed_variant;
-    border-radius: 20px;
-    padding: 0px 2px;
-    transition: all 0.3s cubic-bezier(.55, -0.68, .48, 1.682);
+    color: @on_surface;
+    background-color: alpha(@on_surface, 0.08);
 }
 
 #workspaces button.active {
-    color: @inverse_surface;
-    padding: 0px 8px;
-    transition: all 0.3s cubic-bezier(.55, -0.68, .48, 1.682);
+    color: @primary;
+    background-color: alpha(@primary, 0.16);
+    padding: 2px 10px;
 }
 
 #workspaces button.urgent {
-    color: @on_secondary;
-    border-radius: 10px;
+    color: @error;
+    background-color: alpha(@error, 0.16);
 }
 
 /* ----- Einzelmodule ----- */
@@ -81,12 +86,16 @@ tooltip label {
 #pulseaudio,
 #tray,
 #workspaces {
-    padding: 4px 6px;
+    padding: 4px 7px;
+}
+
+#clock {
+    color: @on_surface;
 }
 
 /* ----- Zustaende ----- */
 #mpris {
-    color: @secondary;
+    color: @on_surface_variant;
 }
 
 #network.disconnected {
@@ -101,17 +110,26 @@ tooltip label {
 #bluetooth.connected {
     color: @primary;
 }
+
 #pulseaudio.muted {
-    color: #cc3436;
+    color: @error;
+}
+
+#battery.warning:not(.charging) {
+    color: @tertiary;
 }
 
 #battery.critical:not(.charging) {
-    color: #f53c3c;
-    animation: blink 0.5s steps(12) infinite alternate;
+    color: @error;
+    animation: blink 0.6s steps(12) infinite alternate;
+}
+
+#custom-power {
+    color: @error;
 }
 
 @keyframes blink {
     to {
-        color: #000000;
+        color: @on_surface;
     }
 }

@@ -73,20 +73,20 @@ hl.config({
 		layout = "dwindle",
 		gaps_in = 5,
 		gaps_out = 10,
-		border_size = 2,
+		border_size = 1,
 		resize_on_border = false,
 		allow_tearing = false,
 		col = {
-			active_border = rgba("outline"),
+			active_border = rgba("primary"),
 			inactive_border = rgba("outline_variant"),
 		},
 	},
 
 	decoration = {
-		rounding = 10,
+		rounding = 15,
 		rounding_power = 2,
 		active_opacity = 1.0,
-		inactive_opacity = 0.8,
+		inactive_opacity = 0.9,
 		shadow = {
 			enabled = false,
 			range = 4,
@@ -95,8 +95,8 @@ hl.config({
 		},
 		blur = {
 			enabled = true,
-			size = 5,
-			passes = 3,
+			size = 4,
+			passes = 2,
 			ignore_opacity = true,
 			new_optimizations = true,
 			special = false,

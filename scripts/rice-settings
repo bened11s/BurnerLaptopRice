@@ -38,6 +38,22 @@ state_gtk() {
 	if [ -f "$HOME/.config/gtk-3.0/burner-colors.css" ]; then echo "an"; else echo "aus"; fi
 }
 
+state_appr() { jq -r --arg k "$1" '.[$k] // "?"' "$STATE/appearance.json" 2>/dev/null || echo "?"; }
+state_appr_radius() { state_appr radius; }
+state_appr_alpha() { state_appr alpha; }
+state_appr_size() { state_appr size; }
+state_appr_weight() { state_appr weight; }
+
+state_bar() {
+	local v
+	v=$(jq -r --arg k "$1" '.[$k]' "$STATE/bar.json" 2>/dev/null) || v=""
+	case "$v" in
+	true) echo "an" ;;
+	false) echo "aus" ;;
+	*) echo "?" ;;
+	esac
+}
+
 state_idle() {
 	local t
 	t=$(grep -oE 'timeout = [0-9]+' "$CONF/hypridle.conf" 2>/dev/null | grep -oE '[0-9]+')
@@ -93,6 +109,26 @@ run_action() {
 		record)           "$SCRIPTS/rice-record" && notify "Aufnahme läuft" ;;
 		record-stop)      "$SCRIPTS/rice-record" --stop ;;
 		idle-edit)        setsid $EDITOR "$CONF/hypridle.conf" ;;
+		appr-radius-12)   "$SCRIPTS/rice-appearance" set radius 12 ;;
+		appr-radius-16)   "$SCRIPTS/rice-appearance" set radius 16 ;;
+		appr-radius-20)   "$SCRIPTS/rice-appearance" set radius 20 ;;
+		appr-radius-24)   "$SCRIPTS/rice-appearance" set radius 24 ;;
+		appr-alpha-70)    "$SCRIPTS/rice-appearance" set alpha 0.7 ;;
+		appr-alpha-86)    "$SCRIPTS/rice-appearance" set alpha 0.86 ;;
+		appr-alpha-95)    "$SCRIPTS/rice-appearance" set alpha 0.95 ;;
+		appr-size-92)     "$SCRIPTS/rice-appearance" set size 92 ;;
+		appr-size-96)     "$SCRIPTS/rice-appearance" set size 96 ;;
+		appr-size-100)    "$SCRIPTS/rice-appearance" set size 100 ;;
+		appr-weight-400)  "$SCRIPTS/rice-appearance" set weight 400 ;;
+		appr-weight-500)  "$SCRIPTS/rice-appearance" set weight 500 ;;
+		appr-weight-700)  "$SCRIPTS/rice-appearance" set weight 700 ;;
+		appr-reset)       "$SCRIPTS/rice-appearance" reset && notify "Darstellung zurückgesetzt" ;;
+		bar-stats)        "$SCRIPTS/rice-bar" toggle stats ;;
+		bar-media)        "$SCRIPTS/rice-bar" toggle media ;;
+		bar-tray)         "$SCRIPTS/rice-bar" toggle tray ;;
+		bar-notify)       "$SCRIPTS/rice-bar" toggle notify ;;
+		bar-clock12)      "$SCRIPTS/rice-bar" toggle clock12 ;;
+		bar-reset)        "$SCRIPTS/rice-bar" reset && notify "Leiste zurückgesetzt" ;;
 		lock)             hyprlock -c "$CONF/hyprlock.conf" ;;
 		power)            "$SCRIPTS/rice-power" ;;
 		to-main)          "$SCRIPTS/rice-switch" main ;;
@@ -106,8 +142,72 @@ page_main() {
 󰸉  Wallpaper: $(state_wall)|menu:wallpaper
 󰍹  Monitore: $(state_monitor)|menu:monitors
 󰂚  Benachrichtigungen: Stumm $(state_dnd)|menu:notify
+󰏘  Darstellung: r$(state_appr_radius) / $(state_appr_alpha)|menu:appearance
+󰕍  Leiste|menu:bar
 󰒓  System|menu:system
 󰐥  Sitzung|menu:session
+EOF
+}
+
+page_appearance() {
+	cat <<EOF
+󰏘  Rundung: $(state_appr_radius) px|menu:radius
+󱓾  Deckkraft: $(state_appr_alpha)|menu:alpha
+󰛮  Schriftgröße: $(state_appr_size) %|menu:size
+󰛲  Schriftstärke: $(state_appr_weight)|menu:weight
+󰏘  Farben aus Wallpaper neu erzeugen|colors-regen
+󰹑  GTK-Farben: $(state_gtk)|menu:gtk
+󰒲  Darstellung zurücksetzen|appr-reset
+󰁍  Zurück|back
+EOF
+}
+
+page_bar() {
+	cat <<EOF
+󰻠  CPU/GPU/RAM: $(state_bar stats)|bar-stats
+󰎆  Medien-Titel: $(state_bar media)|bar-media
+󰍜  Tray-Symbole: $(state_bar tray)|bar-tray
+󰂚  Glocke: $(state_bar notify)|bar-notify
+󰥔  12-Stunden-Uhr: $(state_bar clock12)|bar-clock12
+󰒲  Leiste zurücksetzen|bar-reset
+󰁍  Zurück|back
+EOF
+}
+
+page_radius() {
+	cat <<EOF
+󰏘  Rundung 12 px|appr-radius-12
+󰏘  Rundung 16 px|appr-radius-16
+󰏘  Rundung 20 px|appr-radius-20
+󰏘  Rundung 24 px|appr-radius-24
+󰁍  Zurück|menu:appearance
+EOF
+}
+
+page_alpha() {
+	cat <<EOF
+󱓾  Deckkraft 70 %|appr-alpha-70
+󱓾  Deckkraft 86 %|appr-alpha-86
+󱓾  Deckkraft 95 %|appr-alpha-95
+󰁍  Zurück|menu:appearance
+EOF
+}
+
+page_size() {
+	cat <<EOF
+󰛮  Schrift 92 %|appr-size-92
+󰛮  Schrift 96 %|appr-size-96
+󰛮  Schrift 100 %|appr-size-100
+󰁍  Zurück|menu:appearance
+EOF
+}
+
+page_weight() {
+	cat <<EOF
+󰛲  Normal (400)|appr-weight-400
+󰛲  Mittel (500)|appr-weight-500
+󰛲  Fett (700)|appr-weight-700
+󰁍  Zurück|menu:appearance
 EOF
 }
 
@@ -180,6 +280,12 @@ render() {
 		gtk)       page_gtk ;;
 		monitors)  page_monitors ;;
 		notify)    page_notify ;;
+		appearance) page_appearance ;;
+		bar)       page_bar ;;
+		radius)    page_radius ;;
+		alpha)     page_alpha ;;
+		size)      page_size ;;
+		weight)    page_weight ;;
 		system)    page_system ;;
 		session)   page_session ;;
 	esac

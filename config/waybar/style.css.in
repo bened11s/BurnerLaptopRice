@@ -1,0 +1,134 @@
+/* BurnerLaptopRice · waybar
+ * Vorlage – wird von `rice-appearance render` nach style.css geschrieben.
+ */
+@import "colors.css";
+
+* {
+    font-family: "__FONT__";
+    font-weight: __WEIGHT__;
+    min-height: 0;
+    font-size: __FONTSIZE__%;
+    letter-spacing: 0.2px;
+    font-feature-settings: '"zero", "ss01", "ss02", "ss03", "ss04", "ss05", "cv31"';
+}
+
+window#waybar,
+window#waybar.empty,
+window#waybar.empty #window {
+    background-color: transparent;
+    padding: 0px;
+    border: 0px;
+}
+
+tooltip {
+    color: @on_surface;
+    background-color: alpha(@surface_container, 0.96);
+    border: 1px solid alpha(@outline_variant, 0.7);
+    border-radius: __RADIUS__px;
+    padding: 6px 10px;
+}
+
+tooltip label {
+    color: @on_surface;
+}
+
+/* ----- Modulgruppen: schwebende Karten wie die Notch ----- */
+.modules-left,
+.modules-center,
+.modules-right {
+    background-color: alpha(@surface_container, __ALPHA__);
+    color: @on_surface_variant;
+    border: 1px solid alpha(@outline_variant, 0.55);
+    border-radius: __RADIUS__px;
+    padding: 2px 6px;
+}
+
+/* ----- Workspaces ----- */
+#workspaces button {
+    color: @outline;
+    box-shadow: none;
+    text-shadow: none;
+    padding: 2px 6px;
+    margin: 1px 0px;
+    border-radius: 10px;
+    transition: all 0.25s ease;
+}
+
+#workspaces button:hover {
+    color: @on_surface;
+    background-color: alpha(@on_surface, 0.08);
+}
+
+#workspaces button.active {
+    color: @primary;
+    background-color: alpha(@primary, 0.16);
+    padding: 2px 10px;
+}
+
+#workspaces button.urgent {
+    color: @error;
+    background-color: alpha(@error, 0.16);
+}
+
+/* ----- Einzelmodule ----- */
+#battery,
+#bluetooth,
+#clock,
+#cpu,
+#custom-gpu,
+#memory,
+#custom-power,
+#custom-sep,
+#custom-mako,
+#mpris,
+#network,
+#pulseaudio,
+#tray,
+#workspaces {
+    padding: 4px 7px;
+}
+
+#clock {
+    color: @on_surface;
+}
+
+/* ----- Zustaende ----- */
+#mpris {
+    color: @on_surface_variant;
+}
+
+#network.disconnected {
+    color: @outline;
+}
+
+#bluetooth.disabled,
+#bluetooth.off {
+    color: @outline;
+}
+
+#bluetooth.connected {
+    color: @primary;
+}
+
+#pulseaudio.muted {
+    color: @error;
+}
+
+#battery.warning:not(.charging) {
+    color: @tertiary;
+}
+
+#battery.critical:not(.charging) {
+    color: @error;
+    animation: blink 0.6s steps(12) infinite alternate;
+}
+
+#custom-power {
+    color: @error;
+}
+
+@keyframes blink {
+    to {
+        color: @on_surface;
+    }
+}

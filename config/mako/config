@@ -3,13 +3,13 @@
 
 include=~/.local/share/burner-rice/config/mako/colors.conf
 
-font=JetBrainsMono Nerd Font Propo 10
+font=JetBrainsMono Nerd Font Propo Medium 10
 width=380
 height=140
-margin=10
-padding=12
-border-size=2
-border-radius=12
+margin=12
+padding=14
+border-size=1
+border-radius=20
 default-timeout=6000
 anchor=top-right
 layer=overlay

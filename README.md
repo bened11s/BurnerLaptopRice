@@ -31,7 +31,9 @@ Hyprland 0.57+**.
 | **Emoji** | Picker aus der Unicode-Datenbank (`SUPER + Period`), Auswahl in der Zwischenablage |
 | **Tastenkürzel** | durchsuchbare Übersicht der aktiven Binds (`SUPER + K`) |
 | **Monitore** | Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
-| **Einstellungen** | zentrales Menü (`SUPER + SHIFT + G`): Wallpaper, Farben, Leiste, Benachrichtigungen, Profile, Aufnahme, Sperre, Wechsel |
+| **Einstellungen** | zentrales Menü (`SUPER + SHIFT + G`): Wallpaper, Darstellung, Leiste, Farben, Benachrichtigungen, Profile, Aufnahme, Sperre, Wechsel |
+| **Darstellung** | Rundung, Deckkraft, Schriftgröße/-stärke der Leiste – `rice-appearance`, schreibt `waybar/style.css` aus `style.css.in` |
+| **Leiste** | Module einzeln an/aus (CPU/GPU/RAM, Medien, Tray, Glocke, 12-h-Uhr) – `rice-bar`, Zustand in `$STATE/bar.json` |
 
 ## Installation
 
@@ -41,6 +43,7 @@ Hyprland 0.57+**.
 
 Kopiert nach `~/.local/share/burner-rice`, legt die Befehle `rice-switch`,
 `rice-wall`, `rice-power`, `rice-kill`, `rice-waybar`, `rice-settings`,
+`rice-appearance`, `rice-bar`,
 `rice-bluetooth` und `rice-wifi` in `~/.local/bin` ab.
 **Es wird nichts in `~/.config` überschrieben.**
 
@@ -169,7 +172,8 @@ config/
   kitty/       kitty.conf, colors.conf
   mako/        config (Farben kommen aus colors.conf)
   matugen/     config + Templates für alle Farbdateien
-scripts/       rice-switch, rice-wall, rice-settings, rice-power, rice-kill,
+scripts/       rice-switch, rice-wall, rice-settings, rice-appearance, rice-bar,
+               rice-power, rice-kill,
                rice-waybar, rice-bluetooth, rice-wifi, rice-toggle,
                rice-lockguard, rice-unlock
 wallpapers/    default.jpg

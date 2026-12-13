@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# BurnerLaptopRice · Darstellung
+# Schreibt config/waybar/style.css aus style.css.in (Rundung, Deckkraft,
+# Schriftgroesse/-staerke) und laedt waybar neu.
+set -euo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/burner-rice"
+CFG="$STATE/appearance.json"
+TPL="$RICE_DIR/config/waybar/style.css.in"
+OUT="$RICE_DIR/config/waybar/style.css"
+
+mkdir -p "$STATE"
+[ -f "$CFG" ] || cat >"$CFG" <<'EOF'
+{
+  "radius": 20,
+  "alpha": 0.86,
+  "font": "JetBrainsMono Nerd Font Propo",
+  "weight": 500,
+  "size": 96
+}
+EOF
+
+get_val() { jq -r --arg k "$1" '.[$k] // empty' "$CFG"; }
+
+set_val() {
+	local key=$1 val=$2
+	case $key in
+	radius) [[ $val =~ ^[0-9]+$ ]] && ((val <= 40)) || { echo "radius 0-40" >&2; return 1; } ;;
+	alpha) [[ $val =~ ^[0-9]*\.?[0-9]+$ ]] || { echo "alpha 0.2-1.0" >&2; return 1; } ;;
+	weight) [[ $val =~ ^[0-9]+$ ]] || { echo "weight 300-800" >&2; return 1; } ;;
+	size) [[ $val =~ ^[0-9]+$ ]] || { echo "size 80-120" >&2; return 1; } ;;
+	font) : ;;
+	*) echo "unbekannt: $key" >&2; return 1 ;;
+	esac
+	tmp=$(mktemp)
+	jq --arg k "$key" --arg v "$val" \
+		'if ($v | test("^[0-9]*\\.?[0-9]+$")) then .[$k] = ($v | tonumber) else .[$k] = $v end' \
+		"$CFG" >"$tmp" && mv "$tmp" "$CFG"
+}
+
+render() {
+	local radius alpha font weight size
+	radius=$(get_val radius); radius=${radius:-20}
+	alpha=$(get_val alpha); alpha=${alpha:-0.86}
+	font=$(get_val font); font=${font:-JetBrainsMono Nerd Font Propo}
+	weight=$(get_val weight); weight=${weight:-500}
+	size=$(get_val size); size=${size:-96}
+
+	sed -e "s|__RADIUS__|$radius|g" \
+		-e "s|__ALPHA__|$alpha|g" \
+		-e "s|__FONT__|$font|g" \
+		-e "s|__WEIGHT__|$weight|g" \
+		-e "s|__FONTSIZE__|$size|g" \
+		"$TPL" >"$OUT"
+
+	if pgrep -x waybar >/dev/null; then
+		pkill -SIGUSR2 waybar 2>/dev/null || true
+	fi
+	echo "Darstellung: radius ${radius}px, Deckkraft ${alpha}, Schrift ${size}% / ${weight}"
+}
+
+case ${1:-render} in
+render) render ;;
+get) get_val "${2:?key}" ;;
+set)
+	set_val "${2:?key}" "${3:?wert}"
+	render
+	;;
+reset)
+	rm -f "$CFG"
+	cat >"$CFG" <<'EOF'
+{
+  "radius": 20,
+  "alpha": 0.86,
+  "font": "JetBrainsMono Nerd Font Propo",
+  "weight": 500,
+  "size": 96
+}
+EOF
+	render
+	;;
+*) sed -n '2,4p' "$0" ;;
+esac

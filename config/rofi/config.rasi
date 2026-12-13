@@ -24,11 +24,11 @@ window {
 
     /* properties for all widgets */
     enabled:                     true;
-    border:			 2px solid;
-    border-color:		 @secondary-container;
-    border-radius:               15px;
+    border:			 1px solid;
+    border-color:		 @primary;
+    border-radius:               20px;
     cursor:                      "default";
-    background-color:            @on-primary-fixed;
+    background-color:            @surface-container;
 }
 
 mainbox {
@@ -64,7 +64,7 @@ inputbar {
     spacing:                     10px;
     padding:                     15px;
     border-radius:               10px;
-    background-color:		 @on-primary;
+    background-color:		 @surface-container-high;
     text-color:			 @on-surface;
     children:                    [ "textbox-prompt-colon", "entry" ];
 }
@@ -92,14 +92,14 @@ mode-switcher{
 }
 button {
     padding:                     15px;
-    border-radius:               10px;
-    background-color:            @on-primary;
-    text-color:                  inherit;
+    border-radius:               14px;
+    background-color:            @surface-container-high;
+    text-color:                  @on-surface;
     cursor:                      pointer;
 }
 button selected {
     background-color:            @primary;
-    text-color:                  @on-secondary;
+    text-color:                  @on-primary;
 }
 
 listview {
@@ -124,7 +124,7 @@ element {
     enabled:                     true;
     spacing:                     15px;
     padding:                     8px;
-    border-radius:               10px;
+    border-radius:               14px;
     background-color:            transparent;
     text-color:                  @on-surface;
     cursor:                      pointer;
@@ -143,7 +143,7 @@ element normal.active {
 }
 element selected.normal {
     background-color:            @primary;
-    text-color:                  @on-secondary;
+    text-color:                  @on-primary;
 }
 element selected.urgent {
     background-color:            @error;
@@ -172,8 +172,8 @@ message {
 }
 textbox {
     padding:                     15px;
-    border-radius:               10px;
-    background-color:            @on-primary;
+    border-radius:               14px;
+    background-color:            @surface-container-high;
     text-color:                  @on-surface;
     vertical-align:              0.5;
     horizontal-align:            0.0;

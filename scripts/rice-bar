@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""BurnerLaptopRice · Leiste
+Schaltet waybar-Module an/aus, ohne Kommentare in config.jsonc zu verlieren.
+Zustand liegt in ~/.local/state/burner-rice/bar.json.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+RICE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "burner-rice")
+CFG = os.path.join(STATE, "bar.json")
+WAYBAR = os.path.join(RICE, "config", "waybar", "config.jsonc")
+
+DEFAULTS = {
+    "stats": True,     # CPU, GPU, RAM
+    "media": True,     # MPRIS
+    "tray": True,
+    "notify": True,    # Glocke
+    "clock12": False,
+}
+
+SEP = "custom/sep"
+
+
+def load():
+    data = dict(DEFAULTS)
+    try:
+        with open(CFG) as fh:
+            data.update(json.load(fh))
+    except (OSError, ValueError):
+        pass
+    return data
+
+
+def save(data):
+    os.makedirs(STATE, exist_ok=True)
+    with open(CFG, "w") as fh:
+        json.dump(data, fh, indent=2)
+        fh.write("\n")
+
+
+def arrays(d):
+    left = ["clock"]
+    if d["stats"]:
+        left += [SEP, "cpu", "custom/gpu", "memory"]
+    if d["media"]:
+        left += [SEP, "mpris"]
+    right = []
+    if d["tray"]:
+        right += ["tray", SEP]
+    right += ["network", "bluetooth"]
+    if d["notify"]:
+        right += ["custom/mako"]
+    right += ["battery", SEP, "group/audio", SEP, "custom/power"]
+    return left, right
+
+
+def fmt(names):
+    return "[" + ", ".join(f'"{n}"' for n in names) + "]"
+
+
+def render(d):
+    with open(WAYBAR) as fh:
+        text = fh.read()
+    left, right = arrays(d)
+    text = re.sub(r'"modules-left":\s*\[[^\]]*\]', f'"modules-left": {fmt(left)}', text, count=1)
+    text = re.sub(r'"modules-right":\s*\[[^\]]*\]', f'"modules-right": {fmt(right)}', text, count=1)
+    clock = "󰥔 {:%I:%M %p}" if d["clock12"] else "󰥔 {:%H:%M}"
+    text = re.sub(r'("clock":\s*\{[^}]*?"format":\s*")[^"]*(")', lambda m: m.group(1) + clock + m.group(2), text, count=1)
+    with open(WAYBAR, "w") as fh:
+        fh.write(text)
+    reload_bar()
+
+
+def reload_bar():
+    if subprocess.run(["pgrep", "-x", "waybar"], capture_output=True).returncode == 0:
+        subprocess.run(["pkill", "-SIGUSR2", "waybar"], check=False)
+
+
+def main():
+    d = load()
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "render"
+    if cmd == "render":
+        render(d)
+        print("Leiste: " + ", ".join(k for k in ("stats", "media", "tray", "notify") if d[k]) or "Leiste: leer")
+    elif cmd in ("get", "status"):
+        print(json.dumps(d, indent=2))
+    elif cmd == "toggle" and len(sys.argv) > 2:
+        key = sys.argv[2]
+        if key not in DEFAULTS:
+            sys.exit(f"unbekannt: {key}")
+        d[key] = not d[key]
+        save(d)
+        render(d)
+        print(f"{key}: {'an' if d[key] else 'aus'}")
+    elif cmd == "set" and len(sys.argv) > 3:
+        key, val = sys.argv[2], sys.argv[3].lower() in ("1", "on", "an", "true", "yes")
+        if key not in DEFAULTS:
+            sys.exit(f"unbekannt: {key}")
+        d[key] = val
+        save(d)
+        render(d)
+        print(f"{key}: {'an' if val else 'aus'}")
+    elif cmd == "reset":
+        save(dict(DEFAULTS))
+        render(load())
+        print("Leiste zurückgesetzt")
+    else:
+        print(__doc__)
+
+
+if __name__ == "__main__":
+    main()
