@@ -2,10 +2,12 @@
 # ===========================================================================
 #  rice-switch – zwischen BurnerLaptopRice und der Haupt-Rice umschalten
 #
-#  Die Burner-Config wird nur zur Laufzeit in die Session geladen
-#  (hyprctl eval). Die Dateien der Haupt-Rice in ~/.config bleiben unberuehrt,
-#  deshalb startet der Rechner nach einem Reboot immer wieder in der
-#  Haupt-Rice.
+#  Die Burner-Config wird nur zur Laufzeit geladen: rice-switch setzt eine
+#  Flagdatei (~/.local/state/burner-rice/active) und ruft hyprctl reload.
+#  ~/.config/hypr/hyprland.lua prueft die Flagdatei und laedt dann statt der
+#  Haupt-Rice diese Config (Binds aus "hyprctl eval" sind unter Lua tote
+#  Huellen). Dateien der Haupt-Rice bleiben unberuehrt, nach einem Reboot
+#  startet der Rechner wieder in der Haupt-Rice.
 #
 #    rice-switch burner    BurnerLaptopRice aktivieren
 #    rice-switch main      zurueck zur Haupt-Rice
@@ -26,13 +28,24 @@ mkdir -p "$STATE"
 is_burner() { pgrep -x waybar >/dev/null 2>&1; }
 
 apply_config() {
-	# Fehler nicht verschlucken: landet in $STATE/apply.log und auf stderr
+	# Burner-Config ueber den echten Config-Loader laden: Flagdatei setzen,
+	# dann hyprctl reload. "hyprctl eval dofile(...)" laedt Keybinds zwar
+	# sichtbar (hyprctl binds), ihre Dispatcher sind danach aber tot –
+	# eval-Dispatcher werden mit dem temporaeren Lua-Zustand verworfen.
+	touch "$STATE/active"
 	local out
-	out=$(hyprctl eval "dofile(\"$CONF\")" 2>&1 | grep -v '^ok$')
+	out=$(hyprctl reload 2>&1 | grep -v '^ok$' || true)
 	if [ -n "$out" ]; then
 		printf '%s %s\n' "$(date '+%F %T')" "$out" >>"$STATE/apply.log"
 		printf '%s\n' "$out" >&2
 	fi
+	sleep 0.6
+}
+
+clear_config() {
+	rm -f "$STATE/active"
+	hyprctl reload >/dev/null 2>&1
+	sleep 0.6
 }
 
 start_burner_apps() {
@@ -114,8 +127,8 @@ to_main() {
 	stop_burner_apps
 	# GTK-Farben der Burner-Rice wieder ausblenden
 	"$RICE_DIR/scripts/rice-wall" --gtk-off >/dev/null 2>&1
-	hyprctl reload >/dev/null 2>&1
-	sleep 0.5
+	# Flagdatei weg -> reload laedt wieder ~/.config/hypr/hyprland.lua
+	clear_config
 	if [ -x "$MAIN_SHELL" ]; then
 		"$MAIN_SHELL" start >/dev/null 2>&1
 	fi

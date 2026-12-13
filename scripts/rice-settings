@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  rice-settings – Einstellungsmenü der BurnerLaptopRice (rofi)
+#
+#    rice-settings          Menü öffnen
+#    rice-settings <punkt>  Punkt direkt ausführen (für Keybinds/Skripte)
+# ===========================================================================
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+STATE="$HOME/.local/state/burner-rice"
+SCRIPTS="$RICE_DIR/scripts"
+ROFI="$RICE_DIR/config/rofi/config.rasi"
+CONF="$RICE_DIR/config/hypr"
+
+mkdir -p "$STATE"
+
+notify() { notify-send -a Rice "$@" 2>/dev/null || true; }
+
+# --- Aktionen ---------------------------------------------------------------
+run_action() {
+	case "$1" in
+		wallpaper-pick)   "$SCRIPTS/rice-wall" ;;
+		wallpaper-random) "$SCRIPTS/rice-wall" --random ;;
+		wallpaper-fav)    "$SCRIPTS/rice-wall" --favorite ;;
+		colors-regen)     "$SCRIPTS/rice-wall" --restore && notify "Farben neu erzeugt" ;;
+		bar-restart)      "$SCRIPTS/rice-waybar" restart && notify "Leiste neu gestartet" ;;
+		dnd-toggle)
+			makoctl mode -t do-not-disturb >/dev/null 2>&1
+			if makoctl mode 2>/dev/null | grep -q do-not-disturb; then
+				notify "Nicht stören: an"
+			else
+				notify "Nicht stören: aus"
+			fi
+			;;
+		notify-clear)     makoctl dismiss --all >/dev/null 2>&1 ;;
+		monitors-list)
+			"$SCRIPTS/rice-monitors" list | rofi -dmenu -i -p "Monitor-Profile" \
+				-config "$ROFI" >/dev/null ;;
+		monitors-next)    "$SCRIPTS/rice-monitors" next && notify "Monitor-Profil gewechselt" ;;
+		monitors-save)
+			name=$(printf '' | rofi -dmenu -p "Profil speichern als" -config "$ROFI") || exit 0
+			[ -n "${name:-}" ] || exit 0
+			"$SCRIPTS/rice-monitors" save "$name" && notify "Profil gespeichert: $name"
+			;;
+		keybinds)         "$SCRIPTS/rice-keybinds" ;;
+		emoji)            "$SCRIPTS/rice-emoji" ;;
+		record)           "$SCRIPTS/rice-record" && notify "Aufnahme läuft" ;;
+		record-stop)      "$SCRIPTS/rice-record" --stop ;;
+		idle-edit)        setsid kitty -e micro "$CONF/hypridle.conf" 2>/dev/null \
+			|| setsid kitty -e nano "$CONF/hypridle.conf" ;;
+		gtk-on)           "$SCRIPTS/rice-wall" --restore && notify "GTK-Farben an" ;;
+		gtk-off)          "$SCRIPTS/rice-wall" --gtk-off && notify "GTK-Farben aus" ;;
+		lock)             hyprlock -c "$CONF/hyprlock.conf" ;;
+		power)            "$SCRIPTS/rice-power" ;;
+		to-main)          "$SCRIPTS/rice-switch" main ;;
+		*) notify "Unbekannter Eintrag: $1" ;;
+	esac
+}
+
+if [ $# -gt 0 ]; then
+	run_action "$1"
+	exit 0
+fi
+
+# --- Menü -------------------------------------------------------------------
+menu_items() {
+	cat <<'EOF'
+Wallpaper: auswählen|wallpaper-pick
+Wallpaper: zufällig|wallpaper-random
+Wallpaper: als Favorit merken|wallpaper-fav
+Farben aus Wallpaper neu|colors-regen
+Leiste neu starten|bar-restart
+Benachrichtigungen: Stumm an/aus|dnd-toggle
+Benachrichtigungen: alle weg|notify-clear
+Monitor-Profile anzeigen|monitors-list
+Monitor-Profil: nächstes|monitors-next
+Monitor-Profil: speichern|monitors-save
+Tastenkürzel anzeigen|keybinds
+Emoji-Picker|emoji
+Aufnahme starten|record
+Aufnahme stoppen|record-stop
+Idle-Zeiten bearbeiten|idle-edit
+GTK-Farben an|gtk-on
+GTK-Farben aus|gtk-off
+Bildschirm sperren|lock
+Power-Menü|power
+Zur Haupt-Rice wechseln|to-main
+EOF
+}
+
+choice=$(menu_items | cut -d'|' -f1 | rofi -dmenu -i -p "Rice" -config "$ROFI")
+[ -n "${choice:-}" ] || exit 0
+action=$(menu_items | awk -F'|' -v c="$choice" '$1 == c { print $2; exit }')
+[ -n "${action:-}" ] || exit 0
+run_action "$action"

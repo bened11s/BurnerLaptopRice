@@ -188,3 +188,13 @@ dofile(DIR .. "/rules.lua")
 -- Tasten
 --------------------------------------------------------------------------------
 dofile(DIR .. "/keybinds.lua")
+
+-- ---------------------------------------------------------------------------
+-- Session/Portale (beim Start; die Haupt-Config endet vor ihrem eigenen Block,
+-- wenn die Burner-Rice aktiv ist)
+-- ---------------------------------------------------------------------------
+hl.on("hyprland.start", function()
+	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY "
+		.. "XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE "
+		.. "&& systemctl --user start hyprland-session.target")
+end)

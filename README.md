@@ -31,6 +31,7 @@ Hyprland 0.57+**.
 | **Emoji** | Picker aus der Unicode-Datenbank (`SUPER + Period`), Auswahl in der Zwischenablage |
 | **Tastenkürzel** | durchsuchbare Übersicht der aktiven Binds (`SUPER + K`) |
 | **Monitore** | Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
+| **Einstellungen** | zentrales Menü (`SUPER + SHIFT + G`): Wallpaper, Farben, Leiste, Benachrichtigungen, Profile, Aufnahme, Sperre, Wechsel |
 
 ## Installation
 
@@ -39,8 +40,8 @@ Hyprland 0.57+**.
 ```
 
 Kopiert nach `~/.local/share/burner-rice`, legt die Befehle `rice-switch`,
-`rice-wall`, `rice-power`, `rice-kill`, `rice-waybar`, `rice-bluetooth` und
-`rice-wifi` in `~/.local/bin` ab.
+`rice-wall`, `rice-power`, `rice-kill`, `rice-waybar`, `rice-settings`,
+`rice-bluetooth` und `rice-wifi` in `~/.local/bin` ab.
 **Es wird nichts in `~/.config` überschrieben.**
 
 Benötigt: `waybar mako matugen awww rofi kitty hyprlock hypridle grim slurp
@@ -104,6 +105,7 @@ rofi/mako/hyprlock das Gegenstück.
 | `SUPER + A` / `SUPER + N` | Nicht stören / alle Benachrichtigungen weg |
 | `SUPER + I` | Systemmonitor (btop) |
 | `SUPER + X` | Power-Menü |
+| `SUPER + SHIFT + G` | Einstellungen (Wallpaper, Farben, Leiste, Aufnahme …) |
 | `SUPER + L` | sperren |
 | `SUPER + ALT + L` | Sperre retten (falls hyprlock fehlt) |
 | `SUPER + SHIFT + L` | Standby |
@@ -167,8 +169,9 @@ config/
   kitty/       kitty.conf, colors.conf
   mako/        config (Farben kommen aus colors.conf)
   matugen/     config + Templates für alle Farbdateien
-scripts/       rice-switch, rice-wall, rice-power, rice-kill, rice-waybar,
-               rice-bluetooth, rice-wifi, rice-toggle, rice-lockguard, rice-unlock
+scripts/       rice-switch, rice-wall, rice-settings, rice-power, rice-kill,
+               rice-waybar, rice-bluetooth, rice-wifi, rice-toggle,
+               rice-lockguard, rice-unlock
 wallpapers/    default.jpg
 ```
 
