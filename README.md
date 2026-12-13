@@ -24,7 +24,8 @@ Hyprland 0.57+**.
 | **Benachrichtigungen** | swaync |
 | **Lockscreen** | hyprlock mit getrennter Stunden-/Minuten-Uhr (Adwaita Sans 112) |
 | **Terminal** | kitty, Farben aus dem Wallpaper |
-| **Idle** | hypridle unter systemd (`burner-idle`), sperren nach 5 min, DPMS aus nach 8 min |
+| **Idle** | hypridle unter systemd (`burner-idle`), sperren nach 10 min, DPMS aus nach 15 min |
+| **GTK** | GTK-3/4-Apps bekommen die Wallpaper-Farben (Import wird beim Rückwechsel entfernt) |
 | **Clipboard** | cliphist + rofi (`SUPER + V`), Verlauf bleibt über Rice-Wechsel hinweg |
 
 ## Installation
@@ -65,10 +66,16 @@ rice-wall                  # Bild mit rofi wählen
 rice-wall bild.jpg         # direkt setzen
 rice-wall --random         # zufällig
 rice-wall --wallhaven 猫   # zufälliges Wallhaven-Bild (SFW) laden
+rice-wall --favorite       # aktuelles Bild als Favorit merken
 ```
 
+Favoriten liegen in `~/.local/state/burner-rice/favorites` und stehen im Picker
+oben.
+
 matugen erzeugt aus dem Bild die passende Palette für Hyprland, waybar, kitty,
-rofi und hyprlock. Alles landet direkt in `config/…` der installierten Rice.
+rofi, hyprlock und GTK. Alles landet direkt in `config/…` der installierten
+Rice; für GTK wird `~/.config/gtk-3.0/burner-colors.css` (und GTK 4) geschrieben
+und per Import-Zeile eingebunden – `rice-switch main` entfernt beides wieder.
 Wallpaper-Quellen: `wallpapers/`, `~/Pictures/wallpapers`,
 `~/Pictures/Wallpapers/Wallhaven`.
 
@@ -160,6 +167,10 @@ wallpapers/    default.jpg
 * Andere Geräte/Monitore: `hl.monitor` in `config/hypr/hyprland.lua`.
 * Keybinds: `config/hypr/keybinds.lua` – `bind()` räumt die alte Belegung
   derselben Tastenkombination automatisch weg.
+* Idle-Zeiten: `config/hypr/hypridle.conf` (Sperre, DPMS, Bildschirmhelligkeit).
+* Tray: waybar zeigt nur laufende Tray-Apps. Für Netzwerk/Bluetooth-Symbole
+  `network-manager-applet` und `blueman` installieren und im Burner-Modus
+  starten (`nm-applet &`, `blueman-applet &`).
 
 ## Herkunft
 

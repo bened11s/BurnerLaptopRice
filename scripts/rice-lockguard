@@ -1,33 +1,75 @@
 #!/usr/bin/env bash
-# rice-lockguard — räumt den Hyprland-Schirm "lockscreen app died" weg.
+# rice-lockguard — hält den Sperrbildschirm am Leben.
 #
 # Wenn die Session gesperrt ist, aber kein hyprlock mehr läuft (Absturz, OOM,
-# versehentlich gekillt), bleibt man sonst auf dem Hinweisschirm mit dem
-# "ctrl+alt+F3"-Text hängen. Dieser Wächter prüft alle 2 s und entsperrt,
-# wenn hyprlock über 6 s lang fehlt.
+# versehentlich gekillt), bleibt man sonst auf dem Hyprland-Hinweisschirm
+# "lockscreen app died" hängen. Dieser Wächter prüft alle 2 s:
+#
+#   1. hyprlock fehlt -> hyprlock neu starten (Sperre bleibt bestehen!)
+#   2. startet hyprlock dreimal nicht -> Notentriegelung + Warnung
+#
+# Wichtig: Es wird NICHT sofort entsperrt. Ein automatisch entsperrter
+# Bildschirm wäre ein Sicherheitsloch.
 
 set -u
 
-GRACE=3            # aufeinanderfolgende Prüfungen ohne hyprlock
+RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+LOCKCONF="$RICE_DIR/config/hypr/hyprlock.conf"
+STATE="$HOME/.local/state/burner-rice"
 INTERVAL=2
+MISS_LIMIT=3      # 3 x 2 s ohne hyprlock = 6 s
+REVIVE_LIMIT=3    # so viele Startversuche, dann Notentriegelung
+
+mkdir -p "$STATE"
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$STATE/lockguard.log"; }
+
+start_lock() {
+	hyprctl eval 'hl.clear_crashed_lockscreen()' >/dev/null 2>&1
+	setsid hyprlock -c "$LOCKCONF" >/dev/null 2>&1 &
+	local i
+	for i in 1 2 3 4 5 6; do
+		sleep 1
+		pgrep -x hyprlock >/dev/null 2>&1 && return 0
+	done
+	return 1
+}
+
 miss=0
+tries=0
 
 while :; do
-    sleep "$INTERVAL"
+	sleep "$INTERVAL"
 
-    locked=$(hyprctl locked 2>/dev/null) || continue
-    [ "$locked" = "true" ] || { miss=0; continue; }
+	locked=$(hyprctl locked 2>/dev/null) || continue
+	if [ "$locked" != "true" ]; then
+		miss=0
+		tries=0
+		continue
+	fi
 
-    if pgrep -x hyprlock >/dev/null 2>&1; then
-        miss=0
-        continue
-    fi
+	if pgrep -x hyprlock >/dev/null 2>&1; then
+		miss=0
+		tries=0
+		continue
+	fi
 
-    miss=$((miss + 1))
-    [ "$miss" -ge "$GRACE" ] || continue
+	miss=$((miss + 1))
+	[ "$miss" -ge "$MISS_LIMIT" ] || continue
+	miss=0
+	tries=$((tries + 1))
+	log "Sperre aktiv, hyprlock fehlt – Startversuch $tries"
 
-    hyprctl eval 'hl.clear_crashed_lockscreen()' >/dev/null 2>&1 \
-        && notify-send -a Rice "Sperrbildschirm abgestürzt" \
-             "hyprlock läuft nicht mehr – Session wurde entsperrt." 2>/dev/null
-    miss=0
+	if start_lock; then
+		log "hyprlock neu gestartet (Sperre bleibt aktiv)"
+		tries=0
+		continue
+	fi
+
+	if [ "$tries" -ge "$REVIVE_LIMIT" ]; then
+		log "hyprlock startet nicht – Notentriegelung"
+		hyprctl eval 'hl.clear_crashed_lockscreen()' >/dev/null 2>&1
+		notify-send -a Rice -u critical "Sperrbildschirm ausgefallen" \
+			"hyprlock liess sich nicht starten – Session wurde entsperrt. Bitte sofort neu sperren (SUPER+L)." 2>/dev/null || true
+		tries=0
+	fi
 done

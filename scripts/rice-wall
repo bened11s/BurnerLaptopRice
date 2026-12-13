@@ -7,12 +7,15 @@
 #    rice-wall --random        zufaelliges Bild
 #    rice-wall --restore       letztes Bild wieder setzen (ohne Auswahl)
 #    rice-wall --wallhaven [q] zufaelliges Wallhaven-Bild (SFW) laden und setzen
+#    rice-wall --favorite      aktuelles Bild als Favorit merken (erscheint oben)
+#    rice-wall --gtk-off       GTK-Farbimport entfernen (macht rice-switch main)
 # ===========================================================================
 set -uo pipefail
 
 RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 STATE="$HOME/.local/state/burner-rice"
 CURRENT="$STATE/current_wallpaper"
+FAV="$STATE/favorites"
 WALL_DIRS=("$RICE_DIR/wallpapers" "$HOME/Pictures/wallpapers" "$HOME/Pictures/Wallpapers/Wallhaven")
 GEN_PREFER="${MATUGEN_PREFER:-lightness}"
 
@@ -44,11 +47,48 @@ output_path = '$RICE_DIR/config/kitty/colors.conf'
 [templates.rofi]
 input_path = '$RICE_DIR/config/matugen/templates/rofi-colors.rasi'
 output_path = '$RICE_DIR/config/rofi/colors.rasi'
+
+[templates.gtk3]
+input_path = '$RICE_DIR/config/matugen/templates/gtk-colors.css'
+output_path = '$HOME/.config/gtk-3.0/burner-colors.css'
+
+[templates.gtk4]
+input_path = '$RICE_DIR/config/matugen/templates/gtk-colors.css'
+output_path = '$HOME/.config/gtk-4.0/burner-colors.css'
 EOF
 
 	if ! matugen image "$img" -c "$cfg" -m dark --prefer "$GEN_PREFER" -q; then
 		notify-send -a "rice-wall" "Farben" "matugen konnte aus $img keine Palette bauen" 2>/dev/null || true
 	fi
+
+	gtk_on
+}
+
+# GTK-Apps (Dateidialoge, Einstellungen) ziehen die Farben mit. Es wird nur
+# eine Import-Zeile ergaenzt und eine eigene Datei geschrieben – die
+# vorhandene colors.css/gtk.css der Haupt-Rice bleibt unangetastet.
+gtk_on() {
+	local v dir css
+	for v in 3.0 4.0; do
+		dir="$HOME/.config/gtk-$v"
+		css="$dir/gtk.css"
+		mkdir -p "$dir"
+		[ -f "$css" ] || : >"$css"
+		grep -q 'burner-colors\.css' "$css" ||
+			printf '\n@import url("burner-colors.css"); /* burner-rice */\n' >>"$css"
+	done
+}
+
+gtk_off() {
+	local v dir css
+	for v in 3.0 4.0; do
+		dir="$HOME/.config/gtk-$v"
+		css="$dir/gtk.css"
+		if [ -f "$css" ]; then
+			sed -i '/burner-colors\.css/d' "$css"
+		fi
+		rm -f "$dir/burner-colors.css"
+	done
 }
 
 apply() {
@@ -82,10 +122,24 @@ apply() {
 
 list_walls() {
 	local d
-	for d in "${WALL_DIRS[@]}"; do
+	for d in "$FAV" "${WALL_DIRS[@]}"; do
 		[ -d "$d" ] || continue
 		find "$d" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) 2>/dev/null | sort
 	done
+}
+
+favorite() {
+	local src name
+	src=$(readlink -f "$CURRENT" 2>/dev/null || true)
+	[ -n "$src" ] && [ -f "$src" ] || {
+		echo "rice-wall: kein aktuelles Wallpaper gefunden" >&2
+		exit 1
+	}
+	mkdir -p "$FAV"
+	name=$(basename "$src")
+	cp -f "$src" "$FAV/$name"
+	notify-send -a rice-wall "Favorit gespeichert" "$name erscheint oben im Picker" 2>/dev/null || true
+	echo "$FAV/$name"
 }
 
 pick() {
@@ -161,6 +215,12 @@ case "${1:-}" in
 	;;
 --wallhaven)
 	wallhaven "${2:-}"
+	;;
+--favorite)
+	favorite
+	;;
+--gtk-off)
+	gtk_off
 	;;
 *)
 	apply "$1"

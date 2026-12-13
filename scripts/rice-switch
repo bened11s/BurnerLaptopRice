@@ -108,6 +108,8 @@ to_burner() {
 
 to_main() {
 	stop_burner_apps
+	# GTK-Farben der Burner-Rice wieder ausblenden
+	"$RICE_DIR/scripts/rice-wall" --gtk-off >/dev/null 2>&1
 	hyprctl reload >/dev/null 2>&1
 	sleep 0.5
 	if [ -x "$MAIN_SHELL" ]; then

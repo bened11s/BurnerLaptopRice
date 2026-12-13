@@ -29,6 +29,7 @@ if [ "${1:-}" = "--uninstall" ]; then
 
 	systemctl --user stop burner-idle.service >/dev/null 2>&1 || true
 	systemctl --user stop burner-lockguard.service >/dev/null 2>&1 || true
+	[ -x "$DEST/scripts/rice-wall" ] && "$DEST/scripts/rice-wall" --gtk-off >/dev/null 2>&1 || true
 	pkill -x waybar 2>/dev/null || true
 	pkill -x swaync 2>/dev/null || true
 	pkill -x hypridle 2>/dev/null || true
@@ -63,7 +64,7 @@ fi
 echo "    ok"
 
 echo "==> Dateien nach $DEST kopieren"
-mkdir -p "$DEST" "$BIN" "$STATE"
+mkdir -p "$DEST" "$BIN" "$STATE" "$STATE/favorites"
 if command -v rsync >/dev/null; then
 	rsync -a --delete --exclude '.git' --exclude 'generated' "$REPO/" "$DEST/"
 else
