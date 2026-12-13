@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  BurnerLaptopRice · Installation
+#
+#  Kopiert die Rice nach ~/.local/share/burner-rice und legt die Befehle
+#  rice-switch / rice-wall / rice-power / rice-kill / rice-waybar in
+#  ~/.local/bin ab. Es werden KEINE Dateien in ~/.config veraendert –
+#  die Rice wird per `rice-switch burner` in die laufende Session geladen.
+# ===========================================================================
+set -euo pipefail
+
+REPO=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+DEST="$HOME/.local/share/burner-rice"
+BIN="$HOME/.local/bin"
+STATE="$HOME/.local/state/burner-rice"
+
+DEPS=(hyprland waybar swaync matugen awww rofi kitty hyprlock hypridle grim slurp
+	wl-clipboard jq curl brightnessctl playerctl pavucontrol)
+
+die() {
+	echo "Fehler: $*" >&2
+	exit 1
+}
+
+if [ "${1:-}" = "--uninstall" ]; then
+	pkill -x waybar 2>/dev/null || true
+	pkill -x swaync 2>/dev/null || true
+	pkill -x hypridle 2>/dev/null || true
+	pkill -x awww-daemon 2>/dev/null || true
+	rm -rf "$DEST"
+	for f in rice-switch rice-wall rice-power rice-kill rice-waybar; do
+		[ -L "$BIN/$f" ] && rm -f "$BIN/$f"
+	done
+	echo "BurnerLaptopRice entfernt. (State bleibt in $STATE)"
+	echo "Falls sie aktiv war: hyprctl reload und die Shell startet wieder."
+	exit 0
+fi
+
+echo "==> Abhaengigkeiten pruefen"
+missing=()
+for d in "${DEPS[@]}"; do
+	pacman -Q "$d" >/dev/null 2>&1 || missing+=("$d")
+done
+if [ ${#missing[@]} -gt 0 ]; then
+	echo "    fehlen: ${missing[*]}"
+	echo "    installieren mit: sudo pacman -S ${missing[*]}"
+	die "bitte zuerst die Pakete installieren"
+fi
+echo "    ok"
+
+echo "==> Dateien nach $DEST kopieren"
+mkdir -p "$DEST" "$BIN" "$STATE"
+if command -v rsync >/dev/null; then
+	rsync -a --delete --exclude '.git' --exclude 'generated' "$REPO/" "$DEST/"
+else
+	rm -rf "$DEST"
+	mkdir -p "$DEST"
+	cp -a "$REPO/." "$DEST/"
+	rm -rf "$DEST/.git"
+fi
+
+echo "==> Skripte ausfuehrbar machen"
+chmod +x "$DEST"/scripts/* "$DEST"/config/hypr/scripts/*.sh
+for f in rice-switch rice-wall rice-power rice-kill rice-waybar; do
+	ln -sfn "$DEST/scripts/$f" "$BIN/$f"
+done
+
+echo "==> Wallpaper-Symlink anlegen"
+if [ ! -e "$STATE/current_wallpaper" ]; then
+	ln -sfn "$DEST/wallpapers/default.jpg" "$STATE/current_wallpaper"
+fi
+
+echo
+echo "Fertig."
+echo
+echo "  rice-switch burner   – Rice einschalten (jederzeit, ohne Logout)"
+echo "  rice-switch main     – zurueck zur Hyprland-Rice"
+echo "  rice-switch status   – was laeuft?"
+echo "  rice-wall            – Wallpaper + Farben wechseln"
+echo
+echo "Beim Start/Login ist immer die Hyprland-Rice aktiv."

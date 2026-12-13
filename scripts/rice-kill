@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# rice-kill – Prozess auswaehlen und beenden (rofi)
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+
+choice=$(ps -u "$USER" -o pid=,comm= --sort=comm |
+	rofi -dmenu -i -p "Beenden" -config "$RICE_DIR/config/rofi/config.rasi")
+
+[ -z "$choice" ] && exit 0
+pid=${choice%% *}
+kill -TERM "$pid" 2>/dev/null || notify-send -a "rice-kill" "Fehler" "PID $pid laesst sich nicht beenden"

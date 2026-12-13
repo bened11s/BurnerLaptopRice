@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# rice-waybar – Leiste starten/neu starten/beenden
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+STATE="$HOME/.local/state/burner-rice"
+mkdir -p "$STATE"
+
+start() {
+	pgrep -x waybar >/dev/null && return 0
+	nohup waybar -c "$RICE_DIR/config/waybar/config.jsonc" -s "$RICE_DIR/config/waybar/style.css" \
+		>"$STATE/waybar.log" 2>&1 &
+}
+
+case "${1:-restart}" in
+start) start ;;
+stop) pkill -x waybar 2>/dev/null ;;
+restart)
+	pkill -x waybar 2>/dev/null
+	sleep 0.3
+	start
+	;;
+*)
+	echo "usage: rice-waybar [start|stop|restart]" >&2
+	exit 2
+	;;
+esac

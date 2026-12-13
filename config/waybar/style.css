@@ -1,0 +1,95 @@
+/* BurnerLaptopRice · waybar (Stil: bintang default) */
+@import "colors.css";
+
+* {
+    font-family: "JetBrainsMono Nerd Font Propo";
+    font-weight: bold;
+    min-height: 0;
+    font-size: 98%;
+    font-feature-settings: '"zero", "ss01", "ss02", "ss03", "ss04", "ss05", "cv31"';
+}
+
+window#waybar,
+window#waybar.empty,
+window#waybar.empty #window {
+    background-color: transparent;
+    padding: 0px;
+    border: 0px;
+}
+
+tooltip {
+    color: @inverse_surface;
+    background: rgba(0, 0, 0, 0.8);
+    border-radius: 20px;
+}
+
+tooltip label {
+    color: @inverse_surface;
+}
+
+/* ----- Modulgruppen: drei Pillen ----- */
+.modules-left,
+.modules-center,
+.modules-right {
+    background-color: rgba(0, 0, 0, 0.5);
+    color: @secondary;
+    border-radius: 20px;
+    padding: 2px 4px;
+}
+
+/* ----- Workspaces ----- */
+#workspaces button {
+    color: @outline;
+    box-shadow: none;
+    text-shadow: none;
+    padding: 0px 4px;
+    border-radius: 9px;
+    animation: gradient_f 20s ease-in infinite;
+    transition: all 0.5s cubic-bezier(.55, -0.68, .48, 1.682);
+}
+
+#workspaces button:hover {
+    color: @on_secondary_fixed_variant;
+    border-radius: 20px;
+    padding: 0px 2px;
+    transition: all 0.3s cubic-bezier(.55, -0.68, .48, 1.682);
+}
+
+#workspaces button.active {
+    color: @inverse_surface;
+    padding: 0px 8px;
+    transition: all 0.3s cubic-bezier(.55, -0.68, .48, 1.682);
+}
+
+#workspaces button.urgent {
+    color: @on_secondary;
+    border-radius: 10px;
+}
+
+/* ----- Einzelmodule ----- */
+#battery,
+#clock,
+#custom-power,
+#custom-sep,
+#custom-swaync,
+#pulseaudio,
+#tray,
+#workspaces {
+    padding: 4px 6px;
+}
+
+/* ----- Zustaende ----- */
+#pulseaudio.muted {
+    color: #cc3436;
+}
+
+#battery.critical:not(.charging) {
+    color: #f53c3c;
+    animation: blink 0.5s steps(12) infinite alternate;
+}
+
+@keyframes blink {
+    to {
+        color: #000000;
+    }
+}

@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  rice-wall – Wallpaper waehlen, setzen und Farben (matugen) neu erzeugen
+#
+#    rice-wall                 Bild mit rofi auswaehlen
+#    rice-wall <bild>          bestimmtes Bild setzen
+#    rice-wall --random        zufaelliges Bild
+#    rice-wall --restore       letztes Bild wieder setzen (ohne Auswahl)
+#    rice-wall --wallhaven [q] zufaelliges Wallhaven-Bild (SFW) laden und setzen
+# ===========================================================================
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+STATE="$HOME/.local/state/burner-rice"
+CURRENT="$STATE/current_wallpaper"
+WALL_DIRS=("$RICE_DIR/wallpapers" "$HOME/Pictures/wallpapers" "$HOME/Pictures/Wallpapers/Wallhaven")
+GEN_PREFER="${MATUGEN_PREFER:-lightness}"
+
+mkdir -p "$STATE"
+
+gen_colors() {
+	local img="$1"
+	local cfg="$STATE/matugen.toml"
+
+	cat >"$cfg" <<EOF
+[config]
+
+[templates.hypr]
+input_path = '$RICE_DIR/config/matugen/templates/hypr-colors.lua'
+output_path = '$RICE_DIR/config/hypr/colors.lua'
+
+[templates.hyprlock]
+input_path = '$RICE_DIR/config/matugen/templates/hyprlock-colors.conf'
+output_path = '$RICE_DIR/config/hypr/hyprlock-colors.conf'
+
+[templates.waybar]
+input_path = '$RICE_DIR/config/matugen/templates/waybar-colors.css'
+output_path = '$RICE_DIR/config/waybar/colors.css'
+
+[templates.kitty]
+input_path = '$RICE_DIR/config/matugen/templates/kitty-colors.conf'
+output_path = '$RICE_DIR/config/kitty/colors.conf'
+
+[templates.rofi]
+input_path = '$RICE_DIR/config/matugen/templates/rofi-colors.rasi'
+output_path = '$RICE_DIR/config/rofi/colors.rasi'
+EOF
+
+	if ! matugen image "$img" -c "$cfg" -m dark --prefer "$GEN_PREFER" -q; then
+		notify-send -a "rice-wall" "Farben" "matugen konnte aus $img keine Palette bauen" 2>/dev/null || true
+	fi
+}
+
+apply() {
+	local img="$1"
+	[ -f "$img" ] || {
+		echo "rice-wall: $img nicht gefunden" >&2
+		exit 1
+	}
+
+	if ! pgrep -x awww-daemon >/dev/null; then
+		nohup awww-daemon >"$STATE/awww.log" 2>&1 &
+		sleep 0.4
+	fi
+	awww img "$img" --transition-type any --transition-fps 60 --transition-duration 0.6 >/dev/null 2>&1
+
+	ln -sfn "$img" "$CURRENT"
+	printf '%s\n' "$img" >"$STATE/wallpaper"
+
+	gen_colors "$img"
+
+	# Anwendungen mit neuer Palette versorgen
+	pkill -SIGUSR2 waybar 2>/dev/null
+	[ -n "$(pidof kitty 2>/dev/null)" ] && kill -SIGUSR1 "$(pidof kitty)" 2>/dev/null
+	# Hyprland: Burner-Config neu anwenden, wenn sie aktiv ist
+	if pgrep -x waybar >/dev/null; then
+		"$RICE_DIR/scripts/rice-switch" --reload >/dev/null 2>&1
+	fi
+
+	echo "$img"
+}
+
+list_walls() {
+	local d
+	for d in "${WALL_DIRS[@]}"; do
+		[ -d "$d" ] || continue
+		find "$d" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) 2>/dev/null | sort
+	done
+}
+
+pick() {
+	local file
+	file=$(list_walls | while IFS= read -r a; do
+		printf '%s\0icon\x1f%s\n' "$a" "$a"
+	done | rofi -dmenu -i -show-icons -p "Wallpaper" -config "$RICE_DIR/config/rofi/config.rasi")
+	[ -n "$file" ] && apply "$file"
+}
+
+wallhaven() {
+	local query="${1:-}" dir="$HOME/Pictures/Wallpapers/Wallhaven" url json path id key
+	mkdir -p "$dir"
+
+	url="https://wallhaven.cc/api/v1/search?categories=111&purity=100&sorting=random&atleast=1920x1080&ratios=16x9"
+	[ -n "$query" ] && url="$url&q=$(printf '%s' "$query" | jq -sRr @uri)"
+
+	key="${WALLHAVEN_API_KEY:-}"
+	[ -z "$key" ] && [ -r "$HOME/.config/wallhaven/apikey" ] && key=$(<"$HOME/.config/wallhaven/apikey")
+
+	if [ -n "$key" ]; then
+		json=$(curl -sf -H "X-API-Key: $key" "$url") || json=""
+	else
+		json=$(curl -sf "$url") || json=""
+	fi
+
+	path=$(printf '%s' "$json" | jq -r '.data[0].path // empty' 2>/dev/null)
+	id=$(printf '%s' "$json" | jq -r '.data[0].id // empty' 2>/dev/null)
+
+	if [ -z "$path" ]; then
+		echo "rice-wall: Wallhaven lieferte kein Bild" >&2
+		exit 1
+	fi
+
+	local out="$dir/wallhaven-$id.jpg"
+	curl -sfL -o "$out" "$path" || {
+		echo "rice-wall: Download fehlgeschlagen" >&2
+		exit 1
+	}
+	apply "$out"
+}
+
+case "${1:-}" in
+"")
+	pick
+	;;
+--random)
+	mapfile -t walls < <(list_walls)
+	[ ${#walls[@]} -eq 0 ] && {
+		echo "rice-wall: keine Wallpaper gefunden" >&2
+		exit 1
+	}
+	apply "${walls[RANDOM % ${#walls[@]}]}"
+	;;
+--restore)
+	if [ -L "$CURRENT" ] || [ -f "$CURRENT" ]; then
+		apply "$(readlink -f "$CURRENT")" >/dev/null
+	else
+		apply "$RICE_DIR/wallpapers/default.jpg" >/dev/null
+	fi
+	;;
+--wallhaven)
+	wallhaven "${2:-}"
+	;;
+*)
+	apply "$1"
+	;;
+esac

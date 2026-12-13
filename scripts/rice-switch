@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  rice-switch – zwischen BurnerLaptopRice und der Haupt-Rice umschalten
+#
+#  Die Burner-Config wird nur zur Laufzeit in die Session geladen
+#  (hyprctl eval). Die Dateien der Haupt-Rice in ~/.config bleiben unberuehrt,
+#  deshalb startet der Rechner nach einem Reboot immer wieder in der
+#  Haupt-Rice.
+#
+#    rice-switch burner    BurnerLaptopRice aktivieren
+#    rice-switch main      zurueck zur Haupt-Rice
+#    rice-switch toggle    umschalten
+#    rice-switch status    was laeuft gerade?
+#    rice-switch --reload  Burner-Config neu laden (z. B. nach Farbwechsel)
+# ===========================================================================
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+STATE="$HOME/.local/state/burner-rice"
+CONF="$RICE_DIR/config/hypr/hyprland.lua"
+WB="$RICE_DIR/config/waybar"
+MAIN_SHELL="$HOME/.config/dynamic-island/scripts/rice-shell"
+
+mkdir -p "$STATE"
+
+is_burner() { pgrep -x waybar >/dev/null 2>&1; }
+
+apply_config() {
+	hyprctl eval "dofile(\"$CONF\")" >/dev/null 2>&1
+}
+
+start_burner_apps() {
+	# Haupt-Shell beendet sich, ihr Wallpaper-Layer verschwindet
+	if [ -x "$MAIN_SHELL" ]; then
+		"$MAIN_SHELL" kill >/dev/null 2>&1
+	fi
+
+	# Wallpaper + Farben
+	"$RICE_DIR/scripts/rice-wall" --restore >/dev/null 2>&1
+
+	if ! pgrep -x waybar >/dev/null; then
+		nohup waybar -c "$WB/config.jsonc" -s "$WB/style.css" >"$STATE/waybar.log" 2>&1 &
+	fi
+
+	if ! pgrep -x swaync >/dev/null; then
+		(
+			cd "$RICE_DIR/config/swaync" || exit 0
+			nohup swaync -c config.json -s style.css >"$STATE/swaync.log" 2>&1 &
+		)
+	fi
+
+	if ! pgrep -x hypridle >/dev/null; then
+		nohup hypridle -c "$RICE_DIR/config/hypr/hypridle.conf" >"$STATE/hypridle.log" 2>&1 &
+	fi
+}
+
+stop_burner_apps() {
+	pkill -x waybar 2>/dev/null
+	pkill -x swaync 2>/dev/null
+	pkill -x hypridle 2>/dev/null
+	pkill -x awww-daemon 2>/dev/null
+	sleep 0.3
+}
+
+to_burner() {
+	apply_config
+	start_burner_apps
+	echo "BurnerLaptopRice aktiv"
+}
+
+to_main() {
+	stop_burner_apps
+	hyprctl reload >/dev/null 2>&1
+	sleep 0.5
+	if [ -x "$MAIN_SHELL" ]; then
+		"$MAIN_SHELL" start >/dev/null 2>&1
+	fi
+	echo "Haupt-Rice aktiv"
+}
+
+case "${1:-toggle}" in
+burner)
+	if is_burner; then
+		apply_config
+		start_burner_apps
+		echo "BurnerLaptopRice neu geladen"
+	else
+		to_burner
+	fi
+	;;
+main)
+	to_main
+	;;
+toggle)
+	if is_burner; then to_main; else to_burner; fi
+	;;
+--reload)
+	apply_config
+	;;
+status)
+	if is_burner; then
+		echo "aktiv: BurnerLaptopRice"
+	else
+		echo "aktiv: Haupt-Rice (Hyprland-Rice)"
+	fi
+	;;
+*)
+	echo "usage: rice-switch [burner|main|toggle|status|--reload]" >&2
+	exit 2
+	;;
+esac

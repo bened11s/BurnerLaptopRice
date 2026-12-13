@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# rice-power – Power-Menue (rofi)
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+
+choice=$(printf '%s\n' "  Sperren" "  Abmelden" "  Standby" "  Neustart" "  Ausschalten" |
+	rofi -dmenu -i -p "Power" -config "$RICE_DIR/config/rofi/config.rasi")
+
+case "$choice" in
+*Sperren) pidof hyprlock || hyprlock -c "$RICE_DIR/config/hypr/hyprlock.conf" ;;
+*Abmelden) hyprctl dispatch exit ;;
+*Standby) systemctl suspend ;;
+*Neustart) systemctl reboot ;;
+*Ausschalten) systemctl poweroff ;;
+esac
