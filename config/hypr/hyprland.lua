@@ -172,7 +172,9 @@ hl.animation({ leaf = "windows", enabled = true, speed = 5, bezier = "bounce", s
 -- ---------------------------------------------------------------------------
 -- Gesten
 --------------------------------------------------------------------------------
-hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
+-- Gesten kommen von der Haupt-Rice (4 Finger horizontal = Workspace,
+-- 3 Finger hoch = Special). Hyprland kann bestehende Gesten nicht
+-- ersetzen ("will be overshadowed"), also hier bewusst keine eigenen.
 
 -- ---------------------------------------------------------------------------
 -- Fenster- und Layer-Regeln

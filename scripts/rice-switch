@@ -26,7 +26,13 @@ mkdir -p "$STATE"
 is_burner() { pgrep -x waybar >/dev/null 2>&1; }
 
 apply_config() {
-	hyprctl eval "dofile(\"$CONF\")" >/dev/null 2>&1
+	# Fehler nicht verschlucken: landet in $STATE/apply.log und auf stderr
+	local out
+	out=$(hyprctl eval "dofile(\"$CONF\")" 2>&1 | grep -v '^ok$')
+	if [ -n "$out" ]; then
+		printf '%s %s\n' "$(date '+%F %T')" "$out" >>"$STATE/apply.log"
+		printf '%s\n' "$out" >&2
+	fi
 }
 
 start_burner_apps() {

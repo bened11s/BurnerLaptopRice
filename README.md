@@ -20,6 +20,7 @@ Hyprland 0.57+**.
 | **Wallpaper** | `awww` (früher swww) mit Fade-Transition |
 | **Bar** | waybar, drei Pillen oben, Workspaces als Kanji |
 | **Launcher** | rofi (drun + Fenster + Befehle), 1000 px, Wallpaper im Vorschaufenster |
+| **Bluetooth** | rofi-Menü (`SUPER + B`): verbinden, trennen, koppeln, entfernen |
 | **Benachrichtigungen** | swaync |
 | **Lockscreen** | hyprlock mit getrennter Stunden-/Minuten-Uhr (Adwaita Sans 112) |
 | **Terminal** | kitty, Farben aus dem Wallpaper |
@@ -33,11 +34,13 @@ Hyprland 0.57+**.
 ```
 
 Kopiert nach `~/.local/share/burner-rice`, legt die Befehle `rice-switch`,
-`rice-wall`, `rice-power`, `rice-kill` und `rice-waybar` in `~/.local/bin` ab.
+`rice-wall`, `rice-power`, `rice-kill`, `rice-waybar` und `rice-bluetooth` in
+`~/.local/bin` ab.
 **Es wird nichts in `~/.config` überschrieben.**
 
 Benötigt: `waybar swaync matugen awww rofi kitty hyprlock hypridle grim slurp
-wl-clipboard jq curl brightnessctl playerctl pavucontrol` (install.sh prüft das).
+wl-clipboard jq curl brightnessctl playerctl pavucontrol bluez-utils`
+(install.sh prüft das).
 
 ## Umschalten
 
@@ -83,6 +86,7 @@ rofi/swaync/hyprlock das Gegenstück.
 | `SUPER + P` | Editor (kate) |
 | `SUPER + E` | Dateimanager (dolphin) |
 | `CTRL + ALT + V` | Audio-Einstellungen |
+| `SUPER + B` | Bluetooth-Menü |
 | `SUPER + Space` | App-Starter (rofi) |
 | `SUPER + A` / `SUPER + N` | Benachrichtigungen / Steuerung |
 | `SUPER + I` | Systemmonitor (btop) |
@@ -144,7 +148,8 @@ config/
   kitty/       kitty.conf, colors.conf
   swaync/      config.json, style.css, themes/
   matugen/     config + Templates für alle Farbdateien
-scripts/       rice-switch, rice-wall, rice-power, rice-kill, rice-waybar
+scripts/       rice-switch, rice-wall, rice-power, rice-kill, rice-waybar,
+               rice-bluetooth, rice-toggle, rice-lockguard
 wallpapers/    default.jpg
 ```
 

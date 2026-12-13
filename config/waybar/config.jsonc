@@ -64,7 +64,8 @@
         "format-connected": "󰂱",
         "tooltip-format": "{controller_alias}",
         "tooltip-format-connected": "{device_enumerate}",
-        "tooltip-format-enumerate-connected": "{device_alias}"
+        "tooltip-format-enumerate-connected": "{device_alias}",
+        "on-click": "~/.local/share/burner-rice/scripts/rice-bluetooth"
     },
 
     "hyprland/workspaces#kanji": {

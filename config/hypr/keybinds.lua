@@ -50,6 +50,7 @@ bind("SUPER + W", run("zen-browser"))
 bind("SUPER + P", run("kate"))
 bind("SUPER + E", run("dolphin"))
 bind("CTRL + ALT + V", run("pavucontrol"))
+bind("SUPER + B", run(RICE .. "/scripts/rice-bluetooth"))
 
 -- Shell-Ansichten --------------------------------------------------------
 bind("SUPER + Space", run(ROFI))

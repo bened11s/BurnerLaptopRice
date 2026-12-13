@@ -1,0 +1,277 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  rice-bluetooth – Bluetooth-Menü (rofi)
+#
+#  Gleiches Theme wie Launcher und Power-Menü (config/rofi/config.rasi).
+#  Zeigt Adapterstatus und gekoppelte Geräte, verbindet/trennt sie,
+#  sucht neue Geräte, koppelt sie und kann Geräte wieder entfernen.
+#
+#    rice-bluetooth          Menü öffnen
+#
+#  Umgebungsvariablen:
+#    RICE_BT_SCAN_SECONDS    Suchdauer in Sekunden (Default 8)
+# ===========================================================================
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+CONFIG="$RICE_DIR/config/rofi/config.rasi"
+SCAN_SECONDS=${RICE_BT_SCAN_SECONDS:-8}
+
+notify() {
+	notify-send -a "Bluetooth" -i bluetooth "$@" 2>/dev/null || true
+}
+
+# ---------------------------------------------------------------------------
+# BlueZ-Helfer
+# ---------------------------------------------------------------------------
+bt_powered() {
+	bluetoothctl show 2>/dev/null | grep -q '^[[:space:]]*Powered: yes'
+}
+
+paired_devices() {
+	bluetoothctl devices Paired 2>/dev/null |
+		sed -n 's/^Device \([^ ]*\) \(.*\)$/\1\t\2/p'
+}
+
+known_devices() {
+	bluetoothctl devices 2>/dev/null |
+		sed -n 's/^Device \([^ ]*\) \(.*\)$/\1\t\2/p'
+}
+
+dev_field() { # dev_field <mac> <feld>
+	bluetoothctl info "$1" 2>/dev/null |
+		sed -n "s/^[[:space:]]*$2:[[:space:]]*//p" | head -n 1
+}
+
+dev_name() {
+	local name
+	name=$(dev_field "$1" Alias)
+	[ -n "$name" ] && printf '%s' "$name" || printf '%s' "${2:-$1}"
+}
+
+icon_for() {
+	case "${1:-}" in
+	audio-headset | audio-headphones) echo audio-headphones ;;
+	audio-card | audio-speakers) echo audio-speakers ;;
+	input-keyboard) echo input-keyboard ;;
+	input-mouse | input-gaming) echo input-mouse ;;
+	phone) echo phone ;;
+	computer) echo computer ;;
+	*) echo bluetooth ;;
+	esac
+}
+
+power_on() {
+	bluetoothctl power on >/dev/null 2>&1
+	sleep 0.6
+	if ! bt_powered; then
+		notify "Bluetooth bleibt aus" "Adapter evtl. per rfkill blockiert – 'rfkill unblock bluetooth' prüfen."
+	fi
+}
+
+power_off() {
+	bluetoothctl power off >/dev/null 2>&1
+}
+
+connect_device() {
+	local mac=$1 name out
+	name=$(dev_name "$mac" "$2")
+	notify "Verbinde …" "$name"
+	if out=$(bluetoothctl connect "$mac" 2>&1) && ! grep -qiE 'failed|not available' <<<"$out"; then
+		notify "Verbunden" "$name"
+	else
+		notify "Verbindung fehlgeschlagen" "$name"
+	fi
+}
+
+disconnect_device() {
+	local mac=$1 name out
+	name=$(dev_name "$mac" "$2")
+	if out=$(bluetoothctl disconnect "$mac" 2>&1) && ! grep -qiE 'failed|not available' <<<"$out"; then
+		notify "Getrennt" "$name"
+	else
+		notify "Trennen fehlgeschlagen" "$name"
+	fi
+}
+
+pair_device() {
+	local mac=$1 name out
+	name=$(dev_name "$mac" "$2")
+	notify "Koppeln …" "$name"
+	if out=$(bluetoothctl pair "$mac" 2>&1) && ! grep -qiE 'failed|not available' <<<"$out"; then
+		bluetoothctl trust "$mac" >/dev/null 2>&1
+		connect_device "$mac" "$name"
+	else
+		notify "Koppeln fehlgeschlagen" "$name"
+	fi
+}
+
+remove_device() {
+	local mac=$1 name
+	name=$(dev_name "$mac" "$2")
+	bluetoothctl disconnect "$mac" >/dev/null 2>&1
+	bluetoothctl remove "$mac" >/dev/null 2>&1
+	notify "Entfernt" "$name"
+}
+
+# ---------------------------------------------------------------------------
+# rofi
+# ---------------------------------------------------------------------------
+# pick <prompt> <text>\t<action>\t<icon> ...  ->  gibt die Action aus
+pick() {
+	local prompt=$1
+	shift
+	local lines=() actions=() item text action icon sel
+
+	for item in "$@"; do
+		IFS=$'\t' read -r text action icon <<<"$item"
+		lines+=("$text\0icon\x1f$icon")
+		actions+=("$action")
+	done
+	[ ${#lines[@]} -gt 0 ] || return 1
+
+	sel=$(printf '%b\n' "${lines[@]}" |
+		rofi -dmenu -i -p "$prompt" -config "$CONFIG" -format i -no-custom -show-icons 2>/dev/null)
+	[ -n "$sel" ] || return 1
+	printf '%s' "${actions[$sel]}"
+}
+
+confirm() {
+	local answer
+	answer=$(printf 'Ja\nNein\n' |
+		rofi -dmenu -i -p "$1" -config "$CONFIG" -no-custom 2>/dev/null)
+	[ "$answer" = "Ja" ]
+}
+
+# ---------------------------------------------------------------------------
+# Menüs
+# ---------------------------------------------------------------------------
+menu_main() {
+	local items=() hot=() cold=() mac name icon state connected action
+
+	while IFS=$'\t' read -r mac name; do
+		[ -n "$mac" ] || continue
+		local alias
+		alias=$(dev_name "$mac" "$name")
+		icon=$(dev_field "$mac" Icon)
+		icon=$(icon_for "$icon")
+		connected=$(dev_field "$mac" Connected)
+		if [ "$connected" = "yes" ]; then
+			state="verbunden"
+			hot+=("  ● $alias  ($state)"$'\t'"disconnect:$mac"$'\t'"$icon")
+		else
+			state="gekoppelt"
+			cold+=("  ○ $alias  ($state)"$'\t'"connect:$mac"$'\t'"$icon")
+		fi
+	done < <(paired_devices)
+
+	items+=("${hot[@]}" "${cold[@]}")
+
+	if bt_powered; then
+		items+=("  Gerät suchen …"$'\t'"scan"$'\t'"search")
+		if [ ${#hot[@]} -gt 0 ] || [ ${#cold[@]} -gt 0 ]; then
+			items+=("  Gerät entfernen …"$'\t'"remove-menu"$'\t'"edit-delete")
+		fi
+		items+=("  Bluetooth ausschalten"$'\t'"power:off"$'\t'"bluetooth")
+	else
+		items+=("  Bluetooth einschalten"$'\t'"power:on"$'\t'"bluetooth")
+	fi
+
+	pick "Bluetooth" "${items[@]}"
+}
+
+menu_scan() {
+	local items=() mac name alias icon action
+
+	while IFS=$'\t' read -r mac name; do
+		[ -n "$mac" ] || continue
+		[ "$(dev_field "$mac" Paired)" = "yes" ] && continue
+		alias=$(dev_name "$mac" "$name")
+		icon=$(icon_for "$(dev_field "$mac" Icon)")
+		items+=("  ○ $alias"$'\t'"pair:$mac"$'\t'"$icon")
+	done < <(known_devices)
+
+	if [ ${#items[@]} -eq 0 ]; then
+		notify "Keine neuen Geräte" "Gerät in den Kopplungsmodus bringen und erneut suchen."
+		return 1
+	fi
+
+	if action=$(pick "Gefundene Geräte" "${items[@]}"); then
+		pair_device "${action#pair:}"
+		sleep 0.5
+		menu_scan
+	fi
+}
+
+menu_remove() {
+	local items=() mac name alias icon action
+
+	while IFS=$'\t' read -r mac name; do
+		[ -n "$mac" ] || continue
+		alias=$(dev_name "$mac" "$name")
+		icon=$(icon_for "$(dev_field "$mac" Icon)")
+		items+=("  $alias"$'\t'"$mac"$'\t'"$icon")
+	done < <(paired_devices)
+
+	[ ${#items[@]} -gt 0 ] || return 0
+
+	if action=$(pick "Gerät entfernen" "${items[@]}"); then
+		local alias
+		alias=$(dev_name "$action")
+		if confirm "„$alias“ entfernen?"; then
+			remove_device "$action"
+		fi
+	fi
+}
+
+do_scan() {
+	notify "Suche läuft" "Neue Bluetooth-Geräte in der Nähe (${SCAN_SECONDS} s) …"
+	bluetoothctl --timeout "$SCAN_SECONDS" scan on >/dev/null 2>&1 || true
+	menu_scan
+}
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+main() {
+	if ! command -v bluetoothctl >/dev/null 2>&1; then
+		notify "Bluetooth fehlt" "bluez-utils ist nicht installiert."
+		exit 1
+	fi
+
+	if ! bluetoothctl list 2>/dev/null | grep -q .; then
+		notify "Kein Adapter" "Es wurde kein Bluetooth-Adapter gefunden."
+		exit 1
+	fi
+
+	local action
+	while :; do
+		action=$(menu_main) || exit 0
+		case "$action" in
+		power:on)
+			power_on
+			;;
+		power:off)
+			power_off
+			;;
+		scan)
+			do_scan
+			;;
+		remove-menu)
+			menu_remove
+			;;
+		connect:*)
+			connect_device "${action#connect:}"
+			sleep 0.5
+			;;
+		disconnect:*)
+			disconnect_device "${action#disconnect:}"
+			sleep 0.5
+			;;
+		esac
+	done
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+	main
+fi
