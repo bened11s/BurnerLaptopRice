@@ -17,7 +17,7 @@ STATE="$HOME/.local/state/burner-rice"
 
 DEPS=(hyprland waybar mako matugen awww rofi kitty hyprlock hypridle grim slurp
 	wl-clipboard cliphist swappy imagemagick hyprpicker jq curl brightnessctl
-	playerctl pavucontrol bluez-utils networkmanager ncspot)
+	playerctl pavucontrol bluez-utils networkmanager)
 # optional (Tray-Symbole, werden nicht automatisch gestartet):
 # network-manager-applet, blueman
 
