@@ -1,8 +1,6 @@
 # BurnerLaptopRice
 
-Minimalistische, wallpaper-getriebene Hyprland-Rice für meinen HP Pavilion –
-nachgebaut nach dem Setup aus **„arch linux + hyprland rice setup"** von
-[Bintang M](https://www.youtube.com/watch?v=NrRVr-kysko) (Dotfiles: `binnewbs/arch-hyprland`).
+Minimalistische, wallpaper-getriebene Hyprland-Rice für meinen HP Pavilion
 
 | Sperrbildschirm | Leiste |
 |---|---|
