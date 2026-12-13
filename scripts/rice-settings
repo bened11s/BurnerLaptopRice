@@ -97,6 +97,12 @@ run_action() {
 			"$SCRIPTS/rice-monitors" apply "$name" && notify "Profil aktiv: $name"
 			;;
 		monitors-next)    "$SCRIPTS/rice-monitors" next && notify "Monitor-Profil gewechselt" ;;
+		monitors-rearm)
+			out=$(hyprctl -j monitors all | jq -r '.[] | select(.disabled | not) | .name' \
+				| rofi -dmenu -i -p "Bildschirm neu aufbauen" -config "$ROFI") || return 0
+			[ -n "${out:-}" ] || return 0
+			"$SCRIPTS/rice-monitors" rearm "$out" && notify "Bildschirm neu aufgebaut: $out"
+			;;
 		monitors-save)
 			name=$(printf '' | rofi -dmenu -p "Profil speichern als" -config "$ROFI") || return 0
 			[ -n "${name:-}" ] || return 0
@@ -236,6 +242,7 @@ page_monitors() {
 󰄬  Profil anwenden|monitors-apply
 󰁔  Nächstes Profil|monitors-next
 󰆓  Aktuelles Profil speichern|monitors-save
+󰑓  Bildschirm neu aufbauen|monitors-rearm
 󰁍  Zurück|back
 EOF
 }
@@ -299,9 +306,10 @@ fi
 # --- Menüschleife -----------------------------------------------------------
 page="main"
 while :; do
-	entry=$(render "$page" | rofi -dmenu -i -no-custom -p "Rice" -config "$ROFI") || exit 0
+	entry=$(render "$page" | cut -d'|' -f1 \
+		| rofi -dmenu -i -no-custom -p "Rice" -config "$ROFI") || exit 0
 	[ -n "${entry:-}" ] || exit 0
-	action=$(printf '%s\n' "$entry" | awk -F'|' '{print $NF}')
+	action=$(render "$page" | awk -F'|' -v c="$entry" '$1 == c { print $2; exit }')
 
 	case "$action" in
 		menu:*) page="${action#menu:}" ;;

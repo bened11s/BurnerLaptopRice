@@ -6,6 +6,8 @@
 #   rice-monitors apply <Name>    Profil anwenden
 #   rice-monitors next            nächstes Profil durchschalten
 #   rice-monitors delete <Name>   Profil löschen
+#   rice-monitors rearm [Output]  Output hart neu aufbauen (Bild eingefroren,
+#                                 screencopy hängt; ohne Argument: fokussiert)
 #
 # Profile liegen in $STATE/monitor-profiles.json (nicht im Repo: Anschlüsse
 # und Auflösungen sind je Rechner verschieden). Ein Profil wird nur
@@ -125,11 +127,45 @@ cmd_delete() {
 	echo "Profil gelöscht: $name"
 }
 
+cmd_rearm() {
+	# Einen Output einmal hart neu aufbauen. Hilft, wenn ein Bildschirm
+	# eingefroren ist (kein Bild mehr, screencopy hängt), obwohl Hyprland
+	# ihn als aktiv meldet.
+	local out=${1:-}
+	if [ -z "$out" ]; then
+		out=$(hyprctl -j monitors | jq -r '.[] | select(.focused) | .name')
+	fi
+	[ -n "$out" ] || die "kein Output angegeben"
+	local info
+	info=$(hyprctl -j monitors all | jq -r --arg n "$out" '
+		.[] | select(.name == $n)
+		| "\(.width)x\(.height)@\(.refreshRate | floor) \(.scale) \(.transform) \(.x) \(.y)"')
+	[ -n "$info" ] || die "Output nicht gefunden: $out"
+	local mode scale transform x y
+	read -r mode scale transform x y <<<"$info"
+	hyprctl eval "hl.monitor({output=\"$out\", disabled=true})" >/dev/null 2>&1 || true
+	sleep 1
+	hyprctl eval "hl.monitor({output=\"$out\", disabled=false, mode=\"$mode\", scale=$scale, transform=$transform})" >/dev/null 2>&1 || true
+	sleep 1
+	hyprctl eval "hl.monitor({output=\"$out\", disabled=false, mode=\"$mode\", scale=$scale, transform=$transform, position=\"$x,$y\"})" >/dev/null 2>&1 || true
+	sleep 0.6
+
+	local wp
+	wp=$(readlink -f "$STATE/current_wallpaper" 2>/dev/null || true)
+	if [ -n "$wp" ] && [ -f "$wp" ]; then
+		pgrep -x awww-daemon >/dev/null || { setsid awww-daemon >/dev/null 2>&1 & sleep 0.6; }
+		awww img --transition-type none "$wp" >/dev/null 2>&1 || true
+	fi
+	"$RICE_DIR/scripts/rice-waybar" restart >/dev/null 2>&1 || true
+	echo "Output neu aufgebaut: $out ($mode)"
+}
+
 case "${1:-}" in
 	list) cmd_list ;;
 	save) shift; cmd_save "$@" ;;
 	apply) shift; cmd_apply "$@" ;;
 	next) cmd_next ;;
+	rearm) shift; cmd_rearm "$@" ;;
 	delete) shift; cmd_delete "$@" ;;
 	*) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac
