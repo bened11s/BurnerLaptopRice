@@ -21,7 +21,7 @@ Hyprland 0.57+**.
 | **Launcher** | rofi (drun + Fenster + Befehle), 1000 px, Wallpaper im Vorschaufenster |
 | **Bluetooth** | rofi-Menü (`SUPER + B`): verbinden, trennen, koppeln, entfernen |
 | **WLAN** | rofi-Menü (`SUPER + ALT + N`): verbinden, trennen, Passwort, versteckte Netze |
-| **Benachrichtigungen** | swaync |
+| **Benachrichtigungen** | mako (leichtgewichtig, ~25 MB) |
 | **Lockscreen** | hyprlock mit getrennter Stunden-/Minuten-Uhr (Adwaita Sans 112) |
 | **Terminal** | kitty, Farben aus dem Wallpaper |
 | **Idle** | hypridle unter systemd (`burner-idle`), sperren nach 10 min, DPMS aus nach 15 min |
@@ -43,7 +43,7 @@ Kopiert nach `~/.local/share/burner-rice`, legt die Befehle `rice-switch`,
 `rice-wifi` in `~/.local/bin` ab.
 **Es wird nichts in `~/.config` überschrieben.**
 
-Benötigt: `waybar swaync matugen awww rofi kitty hyprlock hypridle grim slurp
+Benötigt: `waybar mako matugen awww rofi kitty hyprlock hypridle grim slurp
 wl-clipboard jq curl brightnessctl playerctl pavucontrol bluez-utils
 networkmanager`
 (install.sh prüft das).
@@ -61,7 +61,7 @@ rice-switch toggle
 rice-switch status
 ```
 
-Beim Wechsel werden Shell/waybar/swaync/hypridle getauscht und die Config neu
+Beim Wechsel werden Shell/waybar/mako/hypridle getauscht und die Config neu
 geladen. `hyprctl reload` stellt jederzeit die alte Rice wieder her.
 
 ## Wallpaper & Farben
@@ -89,7 +89,7 @@ Das Standard-Wallpaper (`wallpapers/default.jpg`) ist das aus dem Video.
 ## Wichtigste Keybinds
 
 Belegt wie in der Hyprland-Rice – wo dort die Shell aufgerufen wird, macht hier
-rofi/swaync/hyprlock das Gegenstück.
+rofi/mako/hyprlock das Gegenstück.
 
 | Taste | Aktion |
 | --- | --- |
@@ -101,7 +101,7 @@ rofi/swaync/hyprlock das Gegenstück.
 | `SUPER + B` | Bluetooth-Menü |
 | `SUPER + ALT + N` | WLAN-Menü |
 | `SUPER + Space` | App-Starter (rofi) |
-| `SUPER + A` / `SUPER + N` | Benachrichtigungen / Steuerung |
+| `SUPER + A` / `SUPER + N` | Nicht stören / alle Benachrichtigungen weg |
 | `SUPER + I` | Systemmonitor (btop) |
 | `SUPER + X` | Power-Menü |
 | `SUPER + L` | sperren |
@@ -165,7 +165,7 @@ config/
   waybar/      config.jsonc, style.css, colors.css
   rofi/        config.rasi, colors.rasi
   kitty/       kitty.conf, colors.conf
-  swaync/      config.json, style.css, themes/
+  mako/        config (Farben kommen aus colors.conf)
   matugen/     config + Templates für alle Farbdateien
 scripts/       rice-switch, rice-wall, rice-power, rice-kill, rice-waybar,
                rice-bluetooth, rice-wifi, rice-toggle, rice-lockguard, rice-unlock
@@ -198,8 +198,9 @@ Der Passwortschritt ist damit erzwungen – ohne Anmeldung bleibt die Session zu
 * Keybinds: `config/hypr/keybinds.lua` – `bind()` räumt die alte Belegung
   derselben Tastenkombination automatisch weg.
 * Idle-Zeiten: `config/hypr/hypridle.conf` (Sperre, DPMS, Bildschirmhelligkeit).
-* Tray: waybar zeigt laufende Tray-Apps; `nm-applet` startet `rice-switch`
-  im Burner-Modus automatisch mit. Bluetooth hat sein eigenes rofi-Menü
+* Tray: leer, bis du selbst eine Tray-App startest (`nm-applet --indicator &`).
+  Stand bewusst nicht im Autostart, weil jedes Symbol 25–55 MB kostet.
+  Bluetooth hat sein eigenes rofi-Menü
   (`SUPER + B`) – `blueman-applet` wird bewusst nicht gestartet, damit kein
   zweites BT-Symbol im Tray steht. WLAN ebenfalls per Menü (`SUPER + ALT + N`).
 

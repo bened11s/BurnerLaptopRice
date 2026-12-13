@@ -17,6 +17,11 @@
 
 ## Erledigt (13.12.)
 
+- Leichtgewicht: `swaync` (258 MB) durch `mako` (~25 MB) ersetzt, `nm-applet`
+  und `blueman-applet` nicht mehr im Autostart (zusammen ~80 MB gespart).
+  Waybar-Modul heißt jetzt `custom/mako` (Klick: alle weg, Rechtsklick: DND).
+
+
 - `scripts/rice-lockguard`: startet einen abgestürzten Sperrbildschirm neu.
   **Entsperrt nie automatisch** – nach drei Fehlversuchen Backoff (max. 30 s)
   und einmalige Warnung, Session bleibt gesperrt.

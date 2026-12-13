@@ -52,18 +52,14 @@ start_burner_apps() {
 		nohup waybar -c "$WB/config.jsonc" -s "$WB/style.css" >"$STATE/waybar.log" 2>&1 &
 	fi
 
-	# Benachrichtigungen
-	if ! pgrep -x swaync >/dev/null; then
-		(
-			cd "$RICE_DIR/config/swaync" || exit 0
-			nohup swaync -c config.json -s style.css >"$STATE/swaync.log" 2>&1 &
-		)
+	# Benachrichtigungen: mako (deutlich leichter als swaync)
+	if ! pgrep -x mako >/dev/null; then
+		nohup mako -c "$RICE_DIR/config/mako/config" >"$STATE/mako.log" 2>&1 &
 	fi
 
-	# Netzwerk-Tray; Bluetooth laeuft ueber rice-bluetooth (kein zweites Symbol)
-	if ! pgrep -x nm-applet >/dev/null; then
-		nohup nm-applet --indicator >"$STATE/nm-applet.log" 2>&1 &
-	fi
+	# Tray-Apps bewusst nicht automatisch: Netzwerk/Bluetooth laufen ueber
+	# die waybar-Module und die rofi-Menues (SUPER + ALT + N / SUPER + B).
+	pkill -x nm-applet 2>/dev/null || true
 	pkill -x blueman-applet 2>/dev/null || true
 
 	# Idle-Daemon unter systemd, damit ein Absturz automatisch neu startet
@@ -97,7 +93,7 @@ start_burner_apps() {
 
 stop_burner_apps() {
 	pkill -x waybar 2>/dev/null
-	pkill -x swaync 2>/dev/null
+	pkill -x mako 2>/dev/null
 	pkill -x nm-applet 2>/dev/null
 	pkill -x blueman-applet 2>/dev/null
 	systemctl --user stop burner-idle.service >/dev/null 2>&1

@@ -15,9 +15,11 @@ DEST="$HOME/.local/share/burner-rice"
 BIN="$HOME/.local/bin"
 STATE="$HOME/.local/state/burner-rice"
 
-DEPS=(hyprland waybar swaync matugen awww rofi kitty hyprlock hypridle grim slurp
+DEPS=(hyprland waybar mako matugen awww rofi kitty hyprlock hypridle grim slurp
 	wl-clipboard cliphist swappy imagemagick hyprpicker jq curl brightnessctl
-	playerctl pavucontrol bluez-utils networkmanager network-manager-applet)
+	playerctl pavucontrol bluez-utils networkmanager)
+# optional (Tray-Symbole, werden nicht automatisch gestartet):
+# network-manager-applet, blueman
 
 die() {
 	echo "Fehler: $*" >&2
@@ -32,6 +34,7 @@ if [ "${1:-}" = "--uninstall" ]; then
 	systemctl --user stop burner-lockguard.service >/dev/null 2>&1 || true
 	[ -x "$DEST/scripts/rice-wall" ] && "$DEST/scripts/rice-wall" --gtk-off >/dev/null 2>&1 || true
 	pkill -x waybar 2>/dev/null || true
+	pkill -x mako 2>/dev/null || true
 	pkill -x swaync 2>/dev/null || true
 	pkill -x nm-applet 2>/dev/null || true
 	pkill -x blueman-applet 2>/dev/null || true

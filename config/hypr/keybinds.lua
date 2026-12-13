@@ -1,6 +1,6 @@
 -- Tastenkürzel – bewusst identisch zur Hyprland-Rice belegt.
 -- Wo die Haupt-Rice die dynamic-island-Shell aufruft, steht hier das
--- Gegenstück der Burner-Rice (rofi, swaync, hyprlock, rice-*).
+-- Gegenstück der Burner-Rice (rofi, mako, hyprlock, rice-*).
 
 local info = debug.getinfo(1, "S").source
 local DIR = info:sub(2):match("^(.*)/[^/]+$")
@@ -57,8 +57,8 @@ bind("SUPER + ALT + N", run(RICE .. "/scripts/rice-wifi"))
 
 -- Shell-Ansichten --------------------------------------------------------
 bind("SUPER + Space", run(ROFI))
-bind("SUPER + A", run("swaync-client -t -sw"))
-bind("SUPER + N", run("swaync-client -t -sw"))
+bind("SUPER + A", run("makoctl mode -t do-not-disturb"))
+bind("SUPER + N", run("makoctl dismiss --all"))
 bind("SUPER + I", run("kitty --class sysmon -e btop"))
 bind("SUPER + X", run(RICE .. "/scripts/rice-power"))
 bind("SUPER + L", run(LOCK))

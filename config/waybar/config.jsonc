@@ -19,7 +19,7 @@
         "custom/sep",
         "network",
         "bluetooth",
-        "custom/swaync",
+        "custom/mako",
         "battery",
         "custom/sep",
         "group/audio",
@@ -143,11 +143,11 @@
         "spacing": 4
     },
 
-    "custom/swaync": {
+    "custom/mako": {
         "format": "󰂚",
         "tooltip": false,
-        "on-click": "swaync-client -t -sw",
-        "on-click-right": "swaync-client -d -sw"
+        "on-click": "makoctl dismiss --all",
+        "on-click-right": "makoctl mode -t do-not-disturb"
     },
 
     "battery": {

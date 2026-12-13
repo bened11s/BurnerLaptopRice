@@ -1,0 +1,25 @@
+# BurnerLaptopRice · mako (leichtgewichtige Benachrichtigungen)
+# Farben kommen aus colors.conf (matugen, wird von rice-wall erzeugt).
+
+include=~/.local/share/burner-rice/config/mako/colors.conf
+
+font=JetBrainsMono Nerd Font Propo 10
+width=380
+height=140
+margin=10
+padding=12
+border-size=2
+border-radius=12
+default-timeout=6000
+anchor=top-right
+layer=overlay
+max-icon-size=48
+icon-path=/usr/share/icons/Papirus-Dark
+icons=1
+markup=1
+format=<b>%s</b>\n%b
+group-by=app-name
+
+# Nicht stören: alles ausblenden (Umschalten mit SUPER + A)
+[mode=do-not-disturb]
+invisible=1

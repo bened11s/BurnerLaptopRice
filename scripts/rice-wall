@@ -48,6 +48,10 @@ output_path = '$RICE_DIR/config/kitty/colors.conf'
 input_path = '$RICE_DIR/config/matugen/templates/rofi-colors.rasi'
 output_path = '$RICE_DIR/config/rofi/colors.rasi'
 
+[templates.mako]
+input_path = '$RICE_DIR/config/matugen/templates/mako-colors.conf'
+output_path = '$RICE_DIR/config/mako/colors.conf'
+
 [templates.gtk3]
 input_path = '$RICE_DIR/config/matugen/templates/gtk-colors.css'
 output_path = '$HOME/.config/gtk-3.0/burner-colors.css'
