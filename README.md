@@ -28,6 +28,7 @@ Hyprland 0.57+**.
 | **GTK** | GTK-3/4-Apps bekommen die Wallpaper-Farben (Import wird beim Rückwechsel entfernt) |
 | **Clipboard** | cliphist + rofi (`SUPER + V`), Verlauf bleibt über Rice-Wechsel hinweg |
 | **Aufnahme** | gpu-screen-recorder: ganze Fläche oder Bereich mit slurp, Ton optional (`SUPER + ALT + R`) |
+| **Screenshots** | fokussierter Monitor (`Print`) oder Bereich mit eingefrorenem Bild (`SUPER + SHIFT + S`), Bearbeiten in swappy; Ablage in `~/Bilder/Screenshots` und Zwischenablage |
 | **Emoji** | Picker aus der Unicode-Datenbank (`SUPER + Period`), Auswahl in der Zwischenablage |
 | **Tastenkürzel** | durchsuchbare Übersicht der aktiven Binds (`SUPER + K`) |
 | **Monitore** | Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
@@ -137,9 +138,9 @@ rofi/mako/hyprlock das Gegenstück.
 | `SUPER + SHIFT + M` | Ton stumm |
 | `End` | alle Mikrofone stumm |
 | `CTRL + SUPER + Space` | Play/Pause |
-| `Print` | Screenshot ganzer Bildschirm |
-| `SUPER + SHIFT + S` | Screenshot Bereich |
-| `SUPER + SHIFT + ALT + S` | Screenshot + swappy |
+| `Print` | Screenshot des fokussierten Monitors |
+| `SUPER + SHIFT + S` | Screenshot Bereich (eingefrorenes Bild) |
+| `SUPER + SHIFT + ALT + S` | Screenshot Bereich, in swappy bearbeiten |
 | `SUPER + V` | Zwischenablage-Verlauf |
 | `SUPER + ALT + V` | aus Zwischenablage löschen |
 | `SUPER + SHIFT + C` | Farbpipette |

@@ -43,19 +43,22 @@ def save(data):
 
 
 def arrays(d):
-    left = ["clock"]
+    """Layout wie die Notch der Haupt-Rice: Notch (Uhr + Workspaces) in der
+    Mitte, Tray/System links davon, Medien und Status rechts."""
+    left = []
     if d["stats"]:
-        left += [SEP, "cpu", "custom/gpu", "memory"]
-    if d["media"]:
-        left += [SEP, "mpris"]
-    right = []
+        left += ["cpu", "custom/gpu", "memory", SEP]
     if d["tray"]:
-        right += ["tray", SEP]
+        left += ["tray"]
+    center = ["hyprland/workspaces#kanji", SEP, "clock"]
+    right = []
+    if d["media"]:
+        right += ["mpris", SEP]
     right += ["network", "bluetooth"]
     if d["notify"]:
         right += ["custom/mako"]
     right += ["battery", SEP, "group/audio", SEP, "custom/power"]
-    return left, right
+    return left, center, right
 
 
 def fmt(names):
@@ -65,8 +68,9 @@ def fmt(names):
 def render(d):
     with open(WAYBAR) as fh:
         text = fh.read()
-    left, right = arrays(d)
+    left, center, right = arrays(d)
     text = re.sub(r'"modules-left":\s*\[[^\]]*\]', f'"modules-left": {fmt(left)}', text, count=1)
+    text = re.sub(r'"modules-center":\s*\[[^\]]*\]', f'"modules-center": {fmt(center)}', text, count=1)
     text = re.sub(r'"modules-right":\s*\[[^\]]*\]', f'"modules-right": {fmt(right)}', text, count=1)
     clock = "󰥔 {:%I:%M %p}" if d["clock12"] else "󰥔 {:%H:%M}"
     text = re.sub(r'("clock":\s*\{[^}]*?"format":\s*")[^"]*(")', lambda m: m.group(1) + clock + m.group(2), text, count=1)

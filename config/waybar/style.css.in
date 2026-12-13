@@ -132,3 +132,40 @@ tooltip label {
         color: @on_surface;
     }
 }
+
+/* ----- Notch-Optik wie die Haupt-Rice -----
+ * Die Mitte ist die eigentliche Notch (Uhr + Workspaces), die Seitenkarten
+ * sind bewusst zurückhaltender. Steht absichtlich am Dateiende, damit es
+ * die Regeln weiter oben überschreibt.
+ */
+.modules-center {
+    background-color: alpha(@surface_container, __ALPHA__);
+    border: 1px solid alpha(@outline_variant, 0.85);
+    border-radius: __RADIUS__px;
+    padding: 3px 12px;
+}
+
+.modules-left,
+.modules-right {
+    background-color: alpha(@surface_container, __ALPHA__);
+    border: 1px solid alpha(@outline_variant, 0.35);
+    border-radius: __RADIUS__px;
+    padding: 2px 8px;
+}
+
+#clock {
+    color: @on_surface;
+    font-size: 106%;
+    font-weight: 600;
+    padding: 0px 4px;
+}
+
+#workspaces button.active {
+    color: @on_primary;
+    background-color: @primary;
+    padding: 2px 10px;
+}
+
+#workspaces button.active:hover {
+    background-color: @primary;
+}
