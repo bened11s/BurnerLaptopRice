@@ -8,6 +8,12 @@ local DIR = SRC:match("^(.*)/[^/]+$") or "."
 local RICE = DIR:gsub("/config/hypr$", "")
 local SCRIPTS = DIR .. "/scripts"
 
+-- Altlast der Haupt-Rice: SUPER allein (beim Loslassen) zaehlt dort Taps und
+-- laedt beim 6. Mal die dynamic-island-Shell neu. Im Burner-Modus wuerde damit
+-- die alte Leiste wieder auftauchen (und das Wallpaper der Shell das unsere
+-- ueberdecken), also Belegung entfernen.
+pcall(hl.unbind, "SUPER + SUPER_L")
+
 local function bind(keys, action, opts)
 	pcall(hl.unbind, keys)
 	return hl.bind(keys, action, opts)
