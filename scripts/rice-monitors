@@ -58,7 +58,8 @@ cmd_apply() {
 		code+="hl.monitor({output=\"$mon\", mode=\"$mode\", position=\"${x}x${y}\", scale=$scale, transform=$transform}); "
 	done < <(jq -r '.[] | select(.disabled | not) | [.name, .mode, .x, .y, .scale, .transform] | @tsv' <<<"$json")
 
-	local log
+	local before after log changed
+	before=$(hyprctl -j monitors all)
 	log=$(hyprctl eval "$code" 2>&1 | grep -v '^ok$' || true)
 	[ -n "$log" ] && printf '%s\n' "$log" >&2
 
@@ -66,6 +67,31 @@ cmd_apply() {
 	# immer von selbst. Kurz warten, dann Wallpaper neu setzen und die
 	# Leiste auf die neuen Outputs schieben.
 	sleep 0.8
+
+	# Outputs, deren Auflösung/Rotation sich geändert hat, einmal hart neu
+	# aufbauen (disable -> enable). Sonst bleibt ein Output gelegentlich
+	# schwarz bzw. liefert kein Bild mehr, obwohl Hyprland ihn als aktiv
+	# meldet (screencopy hängt dann).
+	after=$(hyprctl -j monitors all)
+	changed=$(jq -rn --argjson b "$before" --argjson a "$after" '
+		$a[] as $m
+		| ($b[] | select(.name == $m.name)) as $o
+		| select($o.transform != $m.transform
+			or $o.width != $m.width
+			or $o.height != $m.height)
+		| $m.name' 2>/dev/null | sort -u)
+
+	local mon mode scale transform
+	while read -r mon; do
+		[ -n "$mon" ] || continue
+		IFS=$'\t' read -r mode scale transform < <(
+			jq -r --arg n "$mon" '.[$n] | [.mode, .scale, .transform] | @tsv' "$PROFILES")
+		hyprctl eval "hl.monitor({output=\"$mon\", disabled=true})" >/dev/null 2>&1 || true
+		sleep 0.3
+		hyprctl eval "hl.monitor({output=\"$mon\", disabled=false, mode=\"$mode\", scale=$scale, transform=$transform})" >/dev/null 2>&1 || true
+		sleep 0.5
+	done <<<"$changed"
+
 	local wp
 	wp=$(readlink -f "$STATE/current_wallpaper" 2>/dev/null || true)
 	if [ -n "$wp" ] && [ -f "$wp" ]; then
