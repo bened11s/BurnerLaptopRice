@@ -44,12 +44,21 @@ hl.env("XDG_SESSION_DESKTOP", "Hyprland")
 -- ---------------------------------------------------------------------------
 -- Monitor
 --------------------------------------------------------------------------------
-hl.monitor({
-	output = "",
-	mode = "preferred",
-	position = "auto",
-	scale = 1,
-})
+-- Aufstellung kommt aus der lokalen monitors.lua der Haupt-Rice
+-- (~/.config/hypr/monitors.lua, nicht im Repo). Fehlt sie, gilt die
+-- generische Regel: bevorzugte Auflösung, automatisch angeordnet.
+local mon_setup = (os.getenv("HOME") or "") .. "/.config/hypr/monitor-setup.lua"
+local mon_ok, mon_mod = pcall(dofile, mon_setup)
+if mon_ok and type(mon_mod) == "table" and mon_mod.apply then
+	mon_mod.apply()
+else
+	hl.monitor({
+		output = "",
+		mode = "preferred",
+		position = "auto",
+		scale = 1,
+	})
+end
 
 -- ---------------------------------------------------------------------------
 -- Look & Feel
