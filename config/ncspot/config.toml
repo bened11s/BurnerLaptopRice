@@ -1,0 +1,27 @@
+# Von matugen erzeugt (BurnerLaptopRice) – nicht von Hand bearbeiten.
+use_nerdfont = true
+notify = true
+bitrate = 320
+gapless = true
+backend = "pulseaudio"
+
+[theme]
+background = "#090f0e"
+primary = "#84d6c2"
+secondary = "#b1ccc4"
+title = "#dee4e0"
+playing = "#84d6c2"
+playing_bg = "#252b29"
+playing_selected = "#a0f2de"
+highlight = "#00382e"
+highlight_bg = "#84d6c2"
+highlight_inactive_bg = "#1b211f"
+statusbar = "#bfc9c4"
+statusbar_bg = "#171d1b"
+statusbar_progress = "#84d6c2"
+statusbar_progress_bg = "#252b29"
+cmdline = "#dee4e0"
+cmdline_bg = "#171d1b"
+search_match = "#aacbe4"
+error = "#ffb4ab"
+error_bg = "#93000a"

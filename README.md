@@ -24,6 +24,7 @@ Hyprland 0.57+**.
 | **Benachrichtigungen** | mako (leichtgewichtig, ~25 MB) |
 | **Lockscreen** | hyprlock mit getrennter Stunden-/Minuten-Uhr (Adwaita Sans 112) |
 | **Terminal** | kitty, Farben aus dem Wallpaper |
+| **Musik** | ncspot (Terminal-Client, ~40 MB statt ~1,6 GB der Spotify-App), Theme aus dem Wallpaper, MPRIS für waybar und Medientasten |
 | **Idle** | hypridle unter systemd (`burner-idle`), sperren nach 10 min, DPMS aus nach 15 min |
 | **GTK** | GTK-3/4-Apps bekommen die Wallpaper-Farben (Import wird beim Rückwechsel entfernt) |
 | **Clipboard** | cliphist + rofi (`SUPER + V`), Verlauf bleibt über Rice-Wechsel hinweg |
@@ -45,7 +46,7 @@ Kopiert nach `~/.local/share/burner-rice`, legt die Befehle `rice-switch`,
 
 Benötigt: `waybar mako matugen awww rofi kitty hyprlock hypridle grim slurp
 wl-clipboard jq curl brightnessctl playerctl pavucontrol bluez-utils
-networkmanager`
+networkmanager ncspot`
 (install.sh prüft das).
 
 ## Umschalten
@@ -166,6 +167,7 @@ config/
   rofi/        config.rasi, colors.rasi
   kitty/       kitty.conf, colors.conf
   mako/        config (Farben kommen aus colors.conf)
+  ncspot/      config.toml (Theme und Farben aus matugen)
   matugen/     config + Templates für alle Farbdateien
 scripts/       rice-switch, rice-wall, rice-power, rice-kill, rice-waybar,
                rice-bluetooth, rice-wifi, rice-toggle, rice-lockguard, rice-unlock

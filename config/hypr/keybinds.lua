@@ -109,7 +109,7 @@ bind("SUPER + mouse_up", hl.dsp.focus({ workspace = "m+1" }))
 -- Scratchpads ------------------------------------------------------------
 bind("SUPER + S", run(TOGGLE .. " special"))
 bind("SUPER + G", run(TOGGLE .. " steam steam steam"))
-bind("SUPER + M", run(TOGGLE .. " music Spotify spotify-launcher"))
+bind("SUPER + M", run(TOGGLE .. " music spotify-ncspot 'kitty --class spotify-ncspot -e ncspot'"))
 bind("SUPER + D", run(TOGGLE .. " communication Discord discord"))
 bind("CTRL + SHIFT + Escape", run(TOGGLE .. " sysmon sysmon 'kitty --class sysmon -e btop'"))
 bind("SUPER + ALT + S", hl.dsp.window.move({ workspace = "special:special" }))

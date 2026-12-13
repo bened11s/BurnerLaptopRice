@@ -21,6 +21,7 @@ hl.window_rule({
 
 -- Dateien und Editoren
 hl.window_rule({ match = { class = "^(org.gnome.Nautilus|dolphin)$" }, opacity = "0.8 0.8 override" })
+hl.window_rule({ match = { class = "^spotify-ncspot$" }, opacity = "1.0 1.0 override" })
 hl.window_rule({ match = { class = "^(gedit|org.gnome.TextEditor|mousepad)$" }, opacity = "0.9 0.9 override" })
 hl.window_rule({ match = { class = "^(org.pulseaudio.pavucontrol)$" }, float = true, size = "50% 60%", opacity = "0.9 0.9 override" })
 hl.window_rule({ match = { class = "^kitty$" }, opacity = "0.9 0.9 override" })
