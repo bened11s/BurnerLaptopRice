@@ -14,6 +14,7 @@
 
 set -uo pipefail
 
+RICE_DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/burner-rice"
 PROFILES="$STATE/monitor-profiles.json"
 IDX="$STATE/monitor-profile.idx"
@@ -60,6 +61,22 @@ cmd_apply() {
 	local log
 	log=$(hyprctl eval "$code" 2>&1 | grep -v '^ok$' || true)
 	[ -n "$log" ] && printf '%s\n' "$log" >&2
+
+	# Hyprland baut die Outputs neu auf; awww und waybar merken das nicht
+	# immer von selbst. Kurz warten, dann Wallpaper neu setzen und die
+	# Leiste auf die neuen Outputs schieben.
+	sleep 0.8
+	local wp
+	wp=$(readlink -f "$STATE/current_wallpaper" 2>/dev/null || true)
+	if [ -n "$wp" ] && [ -f "$wp" ]; then
+		if ! pgrep -x awww-daemon >/dev/null; then
+			setsid awww-daemon >/dev/null 2>&1 &
+			sleep 0.6
+		fi
+		awww img --transition-type none "$wp" >/dev/null 2>&1 || true
+	fi
+	"$RICE_DIR/scripts/rice-waybar" restart >/dev/null 2>&1 || true
+
 	notify-send -a "Monitore" -i video-display "Profil: $name" 2>/dev/null || true
 	echo "Profil aktiv: $name"
 }
