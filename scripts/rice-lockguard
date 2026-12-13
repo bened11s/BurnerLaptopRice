@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# rice-lockguard — räumt den Hyprland-Schirm "lockscreen app died" weg.
+#
+# Wenn die Session gesperrt ist, aber kein hyprlock mehr läuft (Absturz, OOM,
+# versehentlich gekillt), bleibt man sonst auf dem Hinweisschirm mit dem
+# "ctrl+alt+F3"-Text hängen. Dieser Wächter prüft alle 2 s und entsperrt,
+# wenn hyprlock über 6 s lang fehlt.
+
+set -u
+
+GRACE=3            # aufeinanderfolgende Prüfungen ohne hyprlock
+INTERVAL=2
+miss=0
+
+while :; do
+    sleep "$INTERVAL"
+
+    locked=$(hyprctl locked 2>/dev/null) || continue
+    [ "$locked" = "true" ] || { miss=0; continue; }
+
+    if pgrep -x hyprlock >/dev/null 2>&1; then
+        miss=0
+        continue
+    fi
+
+    miss=$((miss + 1))
+    [ "$miss" -ge "$GRACE" ] || continue
+
+    hyprctl eval 'hl.clear_crashed_lockscreen()' >/dev/null 2>&1 \
+        && notify-send -a Rice "Sperrbildschirm abgestürzt" \
+             "hyprlock läuft nicht mehr – Session wurde entsperrt." 2>/dev/null
+    miss=0
+done

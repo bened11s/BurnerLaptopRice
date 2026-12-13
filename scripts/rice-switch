@@ -71,12 +71,24 @@ start_burner_apps() {
 	if ! pgrep -f "wl-paste --type image --watch cliphist" >/dev/null; then
 		nohup wl-paste --type image --watch cliphist store >/dev/null 2>&1 &
 	fi
+
+	# Waechter gegen haengende Sperrbildschirme (siehe TODO.md)
+	if ! systemctl --user is-active --quiet burner-lockguard.service 2>/dev/null; then
+		systemd-run --user --unit=burner-lockguard --collect --quiet \
+			--property=Restart=always --property=RestartSec=5 \
+			--setenv=WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" \
+			--setenv=HYPRLAND_INSTANCE_SIGNATURE="${HYPRLAND_INSTANCE_SIGNATURE:-}" \
+			"$RICE_DIR/scripts/rice-lockguard" \
+			|| nohup "$RICE_DIR/scripts/rice-lockguard" >"$STATE/lockguard.log" 2>&1 &
+	fi
 }
 
 stop_burner_apps() {
 	pkill -x waybar 2>/dev/null
 	pkill -x swaync 2>/dev/null
 	systemctl --user stop burner-idle.service >/dev/null 2>&1
+	systemctl --user stop burner-lockguard.service >/dev/null 2>&1
+	pkill -fx ".*/rice-lockguard" 2>/dev/null
 	pkill -x hypridle 2>/dev/null
 	pkill -x awww-daemon 2>/dev/null
 	sleep 0.3

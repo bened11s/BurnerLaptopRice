@@ -1,125 +1,146 @@
--- Keybinds (BurnerLaptopRice)
--- bind() raeumt vorher die Tastenbelegung der alten Rice weg (hl.unbind),
--- damit z. B. SUPER+Q nicht gleichzeitig "Fenster schliessen" und "Terminal"
--- ausloest. Ein `hyprctl reload` stellt die alten Binds komplett wieder her.
+-- Tastenkürzel – bewusst identisch zur Hyprland-Rice belegt.
+-- Wo die Haupt-Rice die dynamic-island-Shell aufruft, steht hier das
+-- Gegenstück der Burner-Rice (rofi, swaync, hyprlock, rice-*).
 
-local SRC = debug.getinfo(1, "S").source:gsub("^@", "")
-local DIR = SRC:match("^(.*)/[^/]+$") or "."
+local info = debug.getinfo(1, "S").source
+local DIR = info:sub(2):match("^(.*)/[^/]+$")
 local RICE = DIR:gsub("/config/hypr$", "")
 local SCRIPTS = DIR .. "/scripts"
-
--- Altlast der Haupt-Rice: SUPER allein (beim Loslassen) zaehlt dort Taps und
--- laedt beim 6. Mal die dynamic-island-Shell neu. Im Burner-Modus wuerde damit
--- die alte Leiste wieder auftauchen (und das Wallpaper der Shell das unsere
--- ueberdecken), also Belegung entfernen.
-pcall(hl.unbind, "SUPER + SUPER_L")
-
-local function bind(keys, action, opts)
-	pcall(hl.unbind, keys)
-	return hl.bind(keys, action, opts)
-end
 
 local function run(cmd)
 	return hl.dsp.exec_cmd(cmd)
 end
 
-local function script(name)
-	return SCRIPTS .. "/" .. name
+-- bind() ueberschreibt eine Belegung der Haupt-Rice, statt sie zu stapeln.
+local function bind(keys, action, opts)
+	pcall(hl.unbind, keys)
+	hl.bind(keys, action, opts)
 end
 
-local function rice(name)
-	return RICE .. "/scripts/" .. name
+-- Der Super-Tap der Haupt-Rice (Shell-Menü / 6x = Shell-Reload) hat hier
+-- nichts zu suchen: er hat im Burner-Modus die Shell der Haupt-Rice gestartet.
+pcall(hl.unbind, "SUPER + SUPER_L")
+
+-- Kombinationen, die es hier nicht gibt (Shell-Ansichten, Aufnahme,
+-- Bildschirm-Profile). Ohne Unbind würden sie ins Leere greifen.
+local drop = {
+	"SUPER + K",
+	"SUPER + Period",
+	"SUPER + Tab",
+	"SUPER + ALT + D",
+	"SUPER + ALT + M",
+	"SUPER + ALT + SHIFT + M",
+	"CTRL + ALT + R",
+	"SUPER + ALT + R",
+	"SUPER + SHIFT + ALT + R",
+}
+for i = 1, #drop do
+	pcall(hl.unbind, drop[i])
 end
 
--- ---------------------------------------------------------------------------
--- Programme
---------------------------------------------------------------------------------
+local ROFI = "rofi -show drun -config " .. RICE .. "/config/rofi/config.rasi"
+local PICKER = "rofi -dmenu -i -config " .. RICE .. "/config/rofi/picker.rasi"
+local LOCK = "hyprlock -c " .. DIR .. "/hyprlock.conf"
+local TOGGLE = SCRIPTS .. "/rice-toggle"
+
+-- Apps -------------------------------------------------------------------
+bind("SUPER + Q", run("kitty"))
 bind("SUPER + Return", run("kitty"))
-bind("SUPER + SHIFT + Return", run("kitty --class kitty-float"))
-bind("SUPER + Q", hl.dsp.window.close())
-bind("CTRL + ALT + Delete", hl.dsp.exit())
+bind("SUPER + W", run("zen-browser"))
+bind("SUPER + P", run("kate"))
 bind("SUPER + E", run("dolphin"))
-bind("SUPER + SHIFT + E", run("dolphin"))
-bind("SUPER + D", run('rofi -show drun -config "' .. RICE .. '/config/rofi/config.rasi"'))
-bind("SUPER + B", run("xdg-open 'https://'"))
-bind("SUPER + C", run("hyprpicker -a"))
-bind(
-	"SUPER + V",
-	run(
-		"cliphist list | head -n 200 | rofi -dmenu -i -p Clipboard -config '"
-			.. RICE
-			.. "/config/rofi/picker.rasi' | cliphist decode | wl-copy"
-	)
-)
-bind("SUPER + W", run(rice("rice-wall")))
-bind("SUPER + L", run("pidof hyprlock || hyprlock -c '" .. DIR .. "/hyprlock.conf'"))
-bind("SUPER + SHIFT + Q", run(rice("rice-kill")))
-bind("SUPER + Escape", run(rice("rice-power")))
-bind("SUPER + SHIFT + R", run(rice("rice-switch") .. " burner"))
+bind("CTRL + ALT + V", run("pavucontrol"))
 
--- ---------------------------------------------------------------------------
--- Fenster
---------------------------------------------------------------------------------
-bind("SUPER + Space", hl.dsp.window.float())
-bind("SUPER + P", hl.dsp.window.pseudo())
-bind("SUPER + J", run("hyprctl dispatch togglesplit"))
-bind("SUPER + SHIFT + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
+-- Shell-Ansichten --------------------------------------------------------
+bind("SUPER + Space", run(ROFI))
+bind("SUPER + A", run("swaync-client -t -sw"))
+bind("SUPER + N", run("swaync-client -t -sw"))
+bind("SUPER + I", run("kitty --class sysmon -e btop"))
+bind("SUPER + X", run(RICE .. "/scripts/rice-power"))
+bind("SUPER + L", run(LOCK))
+bind("SUPER + ALT + L", run("[ -n \"$(pidof hyprlock)\" ] || " .. LOCK), { locked = true })
+bind("SUPER + SHIFT + L", run("systemctl suspend"), { locked = true })
+
+-- Fenster ----------------------------------------------------------------
+bind("SUPER + C", hl.dsp.window.close())
+bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
+bind("SUPER + ALT + F", hl.dsp.window.fullscreen({ mode = "maximized" }))
+bind("SUPER + ALT + space", hl.dsp.window.float())
 bind("SUPER + SHIFT + P", hl.dsp.window.pin())
+bind("CTRL + SUPER + Backslash", hl.dsp.window.center())
 bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
 bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
-bind("ALT + Tab", hl.dsp.window.cycle_next(), { repeating = true })
+bind("SUPER + Comma", hl.dsp.group.toggle())
+bind("SUPER + U", hl.dsp.window.move({ out_of_group = true }))
+bind("ALT + TAB", hl.dsp.window.cycle_next(), { repeating = true })
+bind("SHIFT + ALT + TAB", hl.dsp.window.cycle_next({ next = false }), { repeating = true })
 
--- ---------------------------------------------------------------------------
--- Fokus
---------------------------------------------------------------------------------
+-- Fokus und Verschieben
 bind("SUPER + left", hl.dsp.focus({ direction = "left" }))
 bind("SUPER + right", hl.dsp.focus({ direction = "right" }))
 bind("SUPER + up", hl.dsp.focus({ direction = "up" }))
 bind("SUPER + down", hl.dsp.focus({ direction = "down" }))
+bind("SUPER + SHIFT + left", hl.dsp.window.move({ direction = "left" }))
+bind("SUPER + SHIFT + right", hl.dsp.window.move({ direction = "right" }))
+bind("SUPER + SHIFT + up", hl.dsp.window.move({ direction = "up" }))
+bind("SUPER + SHIFT + down", hl.dsp.window.move({ direction = "down" }))
 
--- Fenster verschieben
-bind("SUPER + CTRL + left", hl.dsp.window.move({ direction = "left" }))
-bind("SUPER + CTRL + right", hl.dsp.window.move({ direction = "right" }))
-bind("SUPER + CTRL + up", hl.dsp.window.move({ direction = "up" }))
-bind("SUPER + CTRL + down", hl.dsp.window.move({ direction = "down" }))
-
--- Fenster skalieren
-bind("SUPER + SHIFT + left", run("hyprctl dispatch resizeactive -50 0"), { repeating = true })
-bind("SUPER + SHIFT + right", run("hyprctl dispatch resizeactive 50 0"), { repeating = true })
-bind("SUPER + SHIFT + up", run("hyprctl dispatch resizeactive 0 -50"), { repeating = true })
-bind("SUPER + SHIFT + down", run("hyprctl dispatch resizeactive 0 50"), { repeating = true })
-
--- ---------------------------------------------------------------------------
--- Workspaces
---------------------------------------------------------------------------------
+-- Workspaces -------------------------------------------------------------
 for i = 1, 10 do
-	local key = tostring(i % 10)
-	bind("SUPER + " .. key, hl.dsp.focus({ workspace = tostring(i) }))
-	bind("SUPER + SHIFT + " .. key, hl.dsp.window.move({ workspace = tostring(i) }))
+	local key = (i == 10) and "0" or tostring(i)
+	local index = tostring(i)
+	bind("SUPER + " .. key, hl.dsp.focus({ workspace = index }))
+	bind("SUPER + SHIFT + " .. key, hl.dsp.window.move({ workspace = index }))
+	if i <= 5 then
+		bind("SUPER + ALT + " .. key, hl.dsp.window.move({ workspace = index }))
+	end
 end
+bind("CTRL + SUPER + Left", hl.dsp.focus({ workspace = "m-1" }), { repeating = true })
+bind("CTRL + SUPER + Right", hl.dsp.focus({ workspace = "m+1" }), { repeating = true })
+bind("CTRL + SUPER + SHIFT + Left", hl.dsp.window.move({ workspace = "m-1" }), { repeating = true })
+bind("CTRL + SUPER + SHIFT + Right", hl.dsp.window.move({ workspace = "m+1" }), { repeating = true })
+bind("SUPER + mouse_down", hl.dsp.focus({ workspace = "m-1" }))
+bind("SUPER + mouse_up", hl.dsp.focus({ workspace = "m+1" }))
 
-bind("SUPER + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
-bind("SUPER + mouse_up", hl.dsp.focus({ workspace = "e-1" }))
+-- Scratchpads ------------------------------------------------------------
+bind("SUPER + S", run(TOGGLE .. " special"))
+bind("SUPER + G", run(TOGGLE .. " steam steam steam"))
+bind("SUPER + M", run(TOGGLE .. " music Spotify spotify-launcher"))
+bind("SUPER + D", run(TOGGLE .. " communication Discord discord"))
+bind("CTRL + SHIFT + Escape", run(TOGGLE .. " sysmon sysmon 'kitty --class sysmon -e btop'"))
+bind("SUPER + ALT + S", hl.dsp.window.move({ workspace = "special:special" }))
 
--- ---------------------------------------------------------------------------
--- Leiste / System
---------------------------------------------------------------------------------
-bind("SUPER + R", run(rice("rice-waybar") .. " restart"))
-bind("SUPER + H", run("pkill -SIGUSR1 waybar"))
-bind("SUPER + SHIFT + W", run(rice("rice-wall") .. " --random"))
-bind("SUPER + SHIFT + S", run(script("screenshot.sh") .. " region --edit"))
-bind("SUPER + Print", run(script("screenshot.sh") .. " region"))
+-- Audio und Helligkeit ---------------------------------------------------
+bind("XF86AudioMute", run(SCRIPTS .. "/volume.sh --toggle"), { locked = true })
+bind("SUPER + SHIFT + M", run(SCRIPTS .. "/volume.sh --toggle"), { locked = true })
+bind("XF86AudioMicMute", run(SCRIPTS .. "/volume.sh --toggle-mic"), { locked = true })
+bind("End", run((os.getenv("HOME") or "") .. "/.local/bin/mic-mute"), { locked = true })
+bind("XF86AudioRaiseVolume", run(SCRIPTS .. "/volume.sh --inc"), { locked = true, repeating = true })
+bind("XF86AudioLowerVolume", run(SCRIPTS .. "/volume.sh --dec"), { locked = true, repeating = true })
+bind("XF86MonBrightnessUp", run(SCRIPTS .. "/brightness.sh --inc"), { locked = true })
+bind("XF86MonBrightnessDown", run(SCRIPTS .. "/brightness.sh --dec"), { locked = true })
 
--- ---------------------------------------------------------------------------
--- Multimedia-Tasten
---------------------------------------------------------------------------------
-bind("XF86AudioRaiseVolume", run(script("volume.sh") .. " --inc"), { repeating = true })
-bind("XF86AudioLowerVolume", run(script("volume.sh") .. " --dec"), { repeating = true })
-bind("XF86AudioMute", run(script("volume.sh") .. " --toggle"))
-bind("XF86AudioMicMute", run("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"))
-bind("XF86MonBrightnessUp", run(script("brightness.sh") .. " --inc"), { repeating = true })
-bind("XF86MonBrightnessDown", run(script("brightness.sh") .. " --dec"), { repeating = true })
+-- Medien
+bind("CTRL + SUPER + Space", run("playerctl play-pause"), { locked = true })
+bind("XF86AudioPlay", run("playerctl play-pause"), { locked = true })
 bind("XF86AudioNext", run("playerctl next"), { locked = true })
 bind("XF86AudioPrev", run("playerctl previous"), { locked = true })
-bind("XF86AudioPlay", run("playerctl play-pause"), { locked = true })
-bind("XF86AudioPause", run("playerctl play-pause"), { locked = true })
+
+-- Screenshots ------------------------------------------------------------
+bind("Print", run(SCRIPTS .. "/screenshot.sh full"), { locked = true })
+bind("SUPER + SHIFT + S", run(SCRIPTS .. "/screenshot.sh region"))
+bind("SUPER + SHIFT + ALT + S", run(SCRIPTS .. "/screenshot.sh region --edit"))
+
+-- Werkzeuge --------------------------------------------------------------
+bind("SUPER + V", run("cliphist list | head -n 300 | " .. PICKER .. " -p Zwischenablage | cliphist decode | wl-copy"))
+bind("SUPER + ALT + V", run("cliphist list | " .. PICKER .. " -p 'Löschen' | cliphist delete"))
+bind("SUPER + SHIFT + C", run("hyprpicker -a"))
+bind("SUPER + SHIFT + W", run(RICE .. "/scripts/rice-wall --random"))
+bind("SUPER + ALT + W", run(RICE .. "/scripts/rice-wall --wallhaven"))
+bind("CTRL + SUPER + SHIFT + T", run(RICE .. "/scripts/rice-wall --restore"))
+
+-- Rice wechseln ----------------------------------------------------------
+bind("SUPER + SHIFT + R", run(RICE .. "/scripts/rice-switch burner"))
+bind("CTRL + SUPER + ALT + R", run(RICE .. "/scripts/rice-waybar restart"))
+bind("CTRL + SUPER + SHIFT + R", run(RICE .. "/scripts/rice-switch main"))
+bind("SUPER + SHIFT + Q", run(RICE .. "/scripts/rice-kill"))

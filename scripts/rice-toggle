@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# rice-toggle <special-workspace> [fensterklasse] [befehl]
+#
+# Schaltet einen Special-Workspace um. Laeuft die zugehoerige App noch nicht,
+# wird sie gestartet (wie `dynamic-island toggle` in der Haupt-Rice).
+set -euo pipefail
+
+ws="${1:?Special-Workspace fehlt}"
+class="${2:-}"
+cmd="${3:-}"
+
+running=0
+if [ -n "$class" ]; then
+	if hyprctl clients -j | jq -e --arg c "$class" \
+		'any(.[]; (.class // "" | ascii_downcase) == ($c | ascii_downcase))' >/dev/null 2>&1; then
+		running=1
+	fi
+fi
+
+if [ "$running" -eq 0 ] && [ -n "$cmd" ]; then
+	setsid sh -c "$cmd" >/dev/null 2>&1 &
+	# kurz warten, damit das Fenster im Special landet statt auf dem Workspace
+	for _ in $(seq 1 20); do
+		hyprctl clients -j | jq -e --arg c "$class" \
+			'any(.[]; (.class // "" | ascii_downcase) == ($c | ascii_downcase))' >/dev/null 2>&1 && break
+		sleep 0.25
+	done
+fi
+
+hyprctl dispatch "hl.dsp.workspace.toggle_special(\"$ws\")" >/dev/null

@@ -28,12 +28,13 @@ if [ "${1:-}" = "--uninstall" ]; then
 	pgrep -x waybar >/dev/null 2>&1 && was_burner="yes"
 
 	systemctl --user stop burner-idle.service >/dev/null 2>&1 || true
+	systemctl --user stop burner-lockguard.service >/dev/null 2>&1 || true
 	pkill -x waybar 2>/dev/null || true
 	pkill -x swaync 2>/dev/null || true
 	pkill -x hypridle 2>/dev/null || true
 	pkill -x awww-daemon 2>/dev/null || true
 	rm -rf "$DEST"
-	for f in rice-switch rice-wall rice-power rice-kill rice-waybar; do
+	for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard; do
 		[ -L "$BIN/$f" ] && rm -f "$BIN/$f"
 	done
 
@@ -74,7 +75,7 @@ fi
 
 echo "==> Skripte ausfuehrbar machen"
 chmod +x "$DEST"/scripts/* "$DEST"/config/hypr/scripts/*.sh
-for f in rice-switch rice-wall rice-power rice-kill rice-waybar; do
+for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard; do
 	ln -sfn "$DEST/scripts/$f" "$BIN/$f"
 done
 

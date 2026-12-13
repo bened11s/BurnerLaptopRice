@@ -73,26 +73,65 @@ Das Standard-Wallpaper (`wallpapers/default.jpg`) ist das aus dem Video.
 
 ## Wichtigste Keybinds
 
+Belegt wie in der Hyprland-Rice – wo dort die Shell aufgerufen wird, macht hier
+rofi/swaync/hyprlock das Gegenstück.
+
 | Taste | Aktion |
 | --- | --- |
-| `SUPER + Return` | kitty |
-| `SUPER + SHIFT + Return` | kitty schwebend |
-| `SUPER + D` | rofi Launcher |
-| `SUPER + Q` | Fenster schließen |
-| `SUPER + Space` | schwebend an/aus |
-| `SUPER + SHIFT + F` | Vollbild |
-| `SUPER + 1…0` | Workspace |
-| `SUPER + SHIFT + 1…0` | Fenster auf Workspace |
-| `SUPER + W` | Wallpaper wählen |
+| `SUPER + Q` / `SUPER + Return` | Terminal (kitty) |
+| `SUPER + W` | Browser (zen) |
+| `SUPER + P` | Editor (kate) |
+| `SUPER + E` | Dateimanager (dolphin) |
+| `CTRL + ALT + V` | Audio-Einstellungen |
+| `SUPER + Space` | App-Starter (rofi) |
+| `SUPER + A` / `SUPER + N` | Benachrichtigungen / Steuerung |
+| `SUPER + I` | Systemmonitor (btop) |
+| `SUPER + X` | Power-Menü |
 | `SUPER + L` | sperren |
-| `SUPER + Escape` | Power-Menü |
-| `SUPER + SHIFT + Q` | Prozess killen |
-| `SUPER + SHIFT + R` | Burner-Rice neu laden |
-| `SUPER + H` | waybar verstecken |
-| `SUPER + C` | Farbpicker |
+| `SUPER + ALT + L` | Sperre retten (falls hyprlock fehlt) |
+| `SUPER + SHIFT + L` | Standby |
+| `SUPER + C` | Fenster schließen |
+| `SUPER + F` | Vollbild |
+| `SUPER + ALT + F` | maximieren |
+| `SUPER + ALT + Space` | schwebend an/aus |
+| `SUPER + SHIFT + P` | anheften |
+| `CTRL + SUPER + \` | zentrieren |
+| `SUPER + Pfeile` | Fokus |
+| `SUPER + SHIFT + Pfeile` | Fenster verschieben |
+| `SUPER + ,` | Fenstergruppe an/aus |
+| `SUPER + U` | aus Gruppe lösen |
+| `ALT + TAB` / `SHIFT + ALT + TAB` | Fenster wechseln |
+| `SUPER + 1…0` | Workspace 1–10 |
+| `SUPER + SHIFT + 1…0` | Fenster auf Workspace |
+| `SUPER + ALT + 1…5` | Fenster auf Workspace |
+| `CTRL + SUPER + ←/→` | Workspace zurück/weiter |
+| `SUPER + Mausrad` | Workspace blättern |
+| `SUPER + S` | Scratchpad |
+| `SUPER + G` | Steam (Special) |
+| `SUPER + M` | Spotify (Special) |
+| `SUPER + D` | Discord (Special) |
+| `CTRL + SHIFT + Escape` | Systemmonitor (Special) |
+| `SUPER + ALT + S` | Fenster ins Scratchpad |
+| `SUPER + SHIFT + M` | Ton stumm |
+| `End` | alle Mikrofone stumm |
+| `CTRL + SUPER + Space` | Play/Pause |
+| `Print` | Screenshot ganzer Bildschirm |
+| `SUPER + SHIFT + S` | Screenshot Bereich |
+| `SUPER + SHIFT + ALT + S` | Screenshot + swappy |
 | `SUPER + V` | Zwischenablage-Verlauf |
-| `SUPER + Print` | Screenshot (Bereich) |
-| `SUPER + SHIFT + S` | Screenshot + swappy |
+| `SUPER + ALT + V` | aus Zwischenablage löschen |
+| `SUPER + SHIFT + C` | Farbpipette |
+| `SUPER + SHIFT + W` | zufälliges Wallpaper |
+| `SUPER + ALT + W` | Wallhaven-Suche |
+| `CTRL + SUPER + SHIFT + T` | Farben neu aus dem Wallpaper |
+| `SUPER + SHIFT + R` | Burner-Rice laden |
+| `CTRL + SUPER + ALT + R` | waybar neu starten |
+| `CTRL + SUPER + SHIFT + R` | zurück zur Hyprland-Rice |
+| `SUPER + SHIFT + Q` | Prozess killen |
+
+Nicht belegt (nur in der Haupt-Rice): `SUPER + K` (Tastenkürzel-Übersicht),
+`SUPER + Period` (Emoji), `SUPER + Tab` (Workspace-Übersicht),
+`SUPER + ALT + D/M` (Widgets, Bildschirm-Profile) und die Aufnahme-Binds.
 
 ## Struktur
 
