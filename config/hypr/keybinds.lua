@@ -5,7 +5,8 @@
 local info = debug.getinfo(1, "S").source
 local DIR = info:sub(2):match("^(.*)/[^/]+$")
 local RICE = DIR:gsub("/config/hypr$", "")
-local SCRIPTS = DIR .. "/scripts"
+local SCRIPTS = DIR .. "/scripts" -- Volume, Helligkeit, Screenshot (config/hypr/scripts)
+local TOOLS = RICE .. "/scripts" -- rice-* liegen auf Repo-Ebene
 local STATE = (os.getenv("HOME") or "") .. "/.local/state/burner-rice"
 local recorded = {}
 local pending_cmd = nil
@@ -43,7 +44,7 @@ end
 local ROFI = "rofi -show drun -config " .. RICE .. "/config/rofi/config.rasi"
 local PICKER = "rofi -dmenu -i -config " .. RICE .. "/config/rofi/picker.rasi"
 local LOCK = "hyprlock -c " .. DIR .. "/hyprlock.conf"
-local TOGGLE = SCRIPTS .. "/rice-toggle"
+local TOGGLE = TOOLS .. "/rice-toggle"
 
 -- Apps -------------------------------------------------------------------
 bind("SUPER + Q", run("kitty"))
@@ -151,12 +152,12 @@ bind("CTRL + SUPER + SHIFT + R", run(RICE .. "/scripts/rice-switch main"))
 bind("SUPER + SHIFT + Q", run(RICE .. "/scripts/rice-kill"))
 
 -- Aufnahme, Emoji, Tastenkürzel, Monitore --------------------------------
-bind("CTRL + ALT + R", run(SCRIPTS .. "/rice-record"))
-bind("SUPER + ALT + R", run(SCRIPTS .. "/rice-record --sound"))
-bind("SUPER + SHIFT + ALT + R", run(SCRIPTS .. "/rice-record --region --sound"))
-bind("SUPER + Period", run(SCRIPTS .. "/rice-emoji"))
-bind("SUPER + K", run(SCRIPTS .. "/rice-keybinds"))
-bind("SUPER + ALT + M", run(SCRIPTS .. "/rice-monitors next"))
+bind("CTRL + ALT + R", run(TOOLS .. "/rice-record"))
+bind("SUPER + ALT + R", run(TOOLS .. "/rice-record --sound"))
+bind("SUPER + SHIFT + ALT + R", run(TOOLS .. "/rice-record --region --sound"))
+bind("SUPER + Period", run(TOOLS .. "/rice-emoji"))
+bind("SUPER + K", run(TOOLS .. "/rice-keybinds"))
+bind("SUPER + ALT + M", run(TOOLS .. "/rice-monitors next"))
 
 -- Übersicht für `rice-keybinds` schreiben (Verzeichnis existiert im Betrieb).
 pcall(function()

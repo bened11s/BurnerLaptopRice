@@ -4,6 +4,10 @@
 #
 #    rice-settings          Menü öffnen
 #    rice-settings <punkt>  Punkt direkt ausführen (für Keybinds/Skripte)
+#
+#  Das Menü arbeitet mit Unterseiten: Wallpaper, Monitore, Benachrichtigungen,
+#  System, Sitzung. Werte wie Stumm-Status oder GTK-Farben stehen direkt im
+#  Eintrag, damit man den Zustand ohne Klick sieht.
 # ===========================================================================
 set -uo pipefail
 
@@ -16,6 +20,38 @@ CONF="$RICE_DIR/config/hypr"
 mkdir -p "$STATE"
 
 notify() { notify-send -a Rice "$@" 2>/dev/null || true; }
+EDITOR="kitty -e micro"
+command -v micro >/dev/null 2>&1 || EDITOR="kitty -e nano"
+
+# --- Zustand für die Anzeige ------------------------------------------------
+state_wall() {
+	local f
+	f=$(readlink -f "$STATE/current_wallpaper" 2>/dev/null) || f=""
+	[ -n "$f" ] && basename "$f" || echo "unbekannt"
+}
+
+state_dnd() {
+	if makoctl mode 2>/dev/null | grep -q 'do-not-disturb'; then echo "an"; else echo "aus"; fi
+}
+
+state_gtk() {
+	if [ -f "$HOME/.config/gtk-3.0/burner-colors.css" ]; then echo "an"; else echo "aus"; fi
+}
+
+state_idle() {
+	local t
+	t=$(grep -oE 'timeout = [0-9]+' "$CONF/hypridle.conf" 2>/dev/null | grep -oE '[0-9]+')
+	[ -n "$t" ] || { echo "unbekannt"; return; }
+	printf '%s\n' "$t" | paste -sd'/' -
+}
+
+state_monitor() {
+	local idx line
+	idx=$(cat "$STATE/monitor-profile.idx" 2>/dev/null || echo 0)
+	line=$("$SCRIPTS/rice-monitors" list 2>/dev/null | sed -n "$((idx + 1))p" \
+		| sed 's/^[[:space:]]*//' | cut -c1-40)
+	[ -n "$line" ] && echo "$line" || echo "keins"
+}
 
 # --- Aktionen ---------------------------------------------------------------
 run_action() {
@@ -24,37 +60,128 @@ run_action() {
 		wallpaper-random) "$SCRIPTS/rice-wall" --random ;;
 		wallpaper-fav)    "$SCRIPTS/rice-wall" --favorite ;;
 		colors-regen)     "$SCRIPTS/rice-wall" --restore && notify "Farben neu erzeugt" ;;
+		gtk-on)           "$SCRIPTS/rice-wall" --restore && notify "GTK-Farben an" ;;
+		gtk-off)          "$SCRIPTS/rice-wall" --gtk-off && notify "GTK-Farben aus" ;;
 		bar-restart)      "$SCRIPTS/rice-waybar" restart && notify "Leiste neu gestartet" ;;
+		config-reload)    "$SCRIPTS/rice-switch" --reload && notify "Konfiguration geladen" ;;
 		dnd-toggle)
 			makoctl mode -t do-not-disturb >/dev/null 2>&1
-			if makoctl mode 2>/dev/null | grep -q do-not-disturb; then
-				notify "Nicht stören: an"
-			else
-				notify "Nicht stören: aus"
-			fi
+			notify "Nicht stören: $(state_dnd)"
 			;;
 		notify-clear)     makoctl dismiss --all >/dev/null 2>&1 ;;
+		notify-test)      notify-send -a Rice "Testbenachrichtigung" "mako läuft." ;;
 		monitors-list)
 			"$SCRIPTS/rice-monitors" list | rofi -dmenu -i -p "Monitor-Profile" \
 				-config "$ROFI" >/dev/null ;;
+		monitors-apply)
+			entry=$("$SCRIPTS/rice-monitors" list \
+				| rofi -dmenu -i -p "Profil anwenden" -config "$ROFI") || return 0
+			name=$(printf '%s' "${entry:-}" | awk -F'  +' '{print $2}')
+			[ -n "${name:-}" ] || return 0
+			"$SCRIPTS/rice-monitors" apply "$name" && notify "Profil aktiv: $name"
+			;;
 		monitors-next)    "$SCRIPTS/rice-monitors" next && notify "Monitor-Profil gewechselt" ;;
 		monitors-save)
-			name=$(printf '' | rofi -dmenu -p "Profil speichern als" -config "$ROFI") || exit 0
-			[ -n "${name:-}" ] || exit 0
+			name=$(printf '' | rofi -dmenu -p "Profil speichern als" -config "$ROFI") || return 0
+			[ -n "${name:-}" ] || return 0
 			"$SCRIPTS/rice-monitors" save "$name" && notify "Profil gespeichert: $name"
 			;;
 		keybinds)         "$SCRIPTS/rice-keybinds" ;;
+		keybinds-edit)    setsid $EDITOR "$CONF/keybinds.lua" ;;
+		hypr-edit)        setsid $EDITOR "$CONF/hyprland.lua" ;;
 		emoji)            "$SCRIPTS/rice-emoji" ;;
 		record)           "$SCRIPTS/rice-record" && notify "Aufnahme läuft" ;;
 		record-stop)      "$SCRIPTS/rice-record" --stop ;;
-		idle-edit)        setsid kitty -e micro "$CONF/hypridle.conf" 2>/dev/null \
-			|| setsid kitty -e nano "$CONF/hypridle.conf" ;;
-		gtk-on)           "$SCRIPTS/rice-wall" --restore && notify "GTK-Farben an" ;;
-		gtk-off)          "$SCRIPTS/rice-wall" --gtk-off && notify "GTK-Farben aus" ;;
+		idle-edit)        setsid $EDITOR "$CONF/hypridle.conf" ;;
 		lock)             hyprlock -c "$CONF/hyprlock.conf" ;;
 		power)            "$SCRIPTS/rice-power" ;;
 		to-main)          "$SCRIPTS/rice-switch" main ;;
 		*) notify "Unbekannter Eintrag: $1" ;;
+	esac
+}
+
+# --- Seiten -----------------------------------------------------------------
+page_main() {
+	cat <<EOF
+󰸉  Wallpaper: $(state_wall)|menu:wallpaper
+󰍹  Monitore: $(state_monitor)|menu:monitors
+󰂚  Benachrichtigungen: Stumm $(state_dnd)|menu:notify
+󰒓  System|menu:system
+󰐥  Sitzung|menu:session
+EOF
+}
+
+page_wallpaper() {
+	cat <<EOF
+󰸉  Wallpaper auswählen|wallpaper-pick
+󰏬  Wallpaper zufällig|wallpaper-random
+󰓎  Aktuelles als Favorit merken|wallpaper-fav
+󰏘  Farben aus Wallpaper neu erzeugen|colors-regen
+󰹑  GTK-Farben: $(state_gtk)|menu:gtk
+󰁍  Zurück|back
+EOF
+}
+
+page_gtk() {
+	cat <<EOF
+󰄬  GTK-Farben an|gtk-on
+󰅖  GTK-Farben aus|gtk-off
+󰁍  Zurück|back
+EOF
+}
+
+page_monitors() {
+	cat <<EOF
+󰍹  Profile anzeigen|monitors-list
+󰄬  Profil anwenden|monitors-apply
+󰁔  Nächstes Profil|monitors-next
+󰆓  Aktuelles Profil speichern|monitors-save
+󰁍  Zurück|back
+EOF
+}
+
+page_notify() {
+	cat <<EOF
+󰂚  Nicht stören: $(state_dnd)|dnd-toggle
+󰃢  Alle Benachrichtigungen weg|notify-clear
+󰎟  Testbenachrichtigung|notify-test
+󰁍  Zurück|back
+EOF
+}
+
+page_system() {
+	cat <<EOF
+󰑓  Konfiguration neu laden|config-reload
+󰒲  Leiste neu starten|bar-restart
+󰐊  Aufnahme starten|record
+󰓛  Aufnahme stoppen|record-stop
+󰔚  Idle-Zeiten: $(state_idle)|idle-edit
+󰌌  Tastenkürzel anzeigen|keybinds
+󰷈  Tastenkürzel bearbeiten|keybinds-edit
+󰈙  Hyprland-Config bearbeiten|hypr-edit
+󰞅  Emoji-Picker|emoji
+󰁍  Zurück|back
+EOF
+}
+
+page_session() {
+	cat <<EOF
+󰌾  Bildschirm sperren|lock
+󰐥  Power-Menü|power
+󰒲  Zur Haupt-Rice wechseln|to-main
+󰁍  Zurück|back
+EOF
+}
+
+render() {
+	case "$1" in
+		main)      page_main ;;
+		wallpaper) page_wallpaper ;;
+		gtk)       page_gtk ;;
+		monitors)  page_monitors ;;
+		notify)    page_notify ;;
+		system)    page_system ;;
+		session)   page_session ;;
 	esac
 }
 
@@ -63,34 +190,24 @@ if [ $# -gt 0 ]; then
 	exit 0
 fi
 
-# --- Menü -------------------------------------------------------------------
-menu_items() {
-	cat <<'EOF'
-Wallpaper: auswählen|wallpaper-pick
-Wallpaper: zufällig|wallpaper-random
-Wallpaper: als Favorit merken|wallpaper-fav
-Farben aus Wallpaper neu|colors-regen
-Leiste neu starten|bar-restart
-Benachrichtigungen: Stumm an/aus|dnd-toggle
-Benachrichtigungen: alle weg|notify-clear
-Monitor-Profile anzeigen|monitors-list
-Monitor-Profil: nächstes|monitors-next
-Monitor-Profil: speichern|monitors-save
-Tastenkürzel anzeigen|keybinds
-Emoji-Picker|emoji
-Aufnahme starten|record
-Aufnahme stoppen|record-stop
-Idle-Zeiten bearbeiten|idle-edit
-GTK-Farben an|gtk-on
-GTK-Farben aus|gtk-off
-Bildschirm sperren|lock
-Power-Menü|power
-Zur Haupt-Rice wechseln|to-main
-EOF
-}
+# --- Menüschleife -----------------------------------------------------------
+page="main"
+while :; do
+	entry=$(render "$page" | rofi -dmenu -i -no-custom -p "Rice" -config "$ROFI") || exit 0
+	[ -n "${entry:-}" ] || exit 0
+	action=$(printf '%s\n' "$entry" | awk -F'|' '{print $NF}')
 
-choice=$(menu_items | cut -d'|' -f1 | rofi -dmenu -i -p "Rice" -config "$ROFI")
-[ -n "${choice:-}" ] || exit 0
-action=$(menu_items | awk -F'|' -v c="$choice" '$1 == c { print $2; exit }')
-[ -n "${action:-}" ] || exit 0
-run_action "$action"
+	case "$action" in
+		menu:*) page="${action#menu:}" ;;
+		back)   page="main" ;;
+		*)
+			run_action "$action"
+			# Nach einer Aktion zurück auf die Startseite, außer bei
+			# Aktionen, die selbst ein Fenster öffnen (Editor, Picker).
+			case "$action" in
+				wallpaper-pick|monitors-list|monitors-apply|monitors-save|keybinds|keybinds-edit|hypr-edit|idle-edit|emoji|power|lock|to-main) exit 0 ;;
+			esac
+			page="main"
+			;;
+	esac
+done
