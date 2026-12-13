@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Screenshot (BurnerLaptopRice) – Verhalten wie in der Haupt-Rice:
-#   screenshot.sh                 Bereich waehlen (Standbild) -> Zwischenablage
+# Screenshot (BurnerLaptopRice) – wie in der Haupt-Rice:
+#   screenshot.sh                 Overlay: einfrieren, Bereich waehlen, C = Zwischenablage
 #   screenshot.sh full            fokussierter Monitor -> Zwischenablage
-#   screenshot.sh region --edit   Bereich waehlen -> swappy
+#   screenshot.sh region --edit   Overlay mit Bearbeiten als Enter-Aktion
 #
-# Jede Aufnahme landet zusaetzlich als Screenshot_<Datum>.png in
-# ~/Bilder/Screenshots (XDG-Bilderordner). Die Benachrichtigung zeigt eine
-# Vorschau; ein Klick darauf oeffnet das Bild in swappy.
+# Das Overlay (Quickshell, config/quickshell/burner-screenshot) friert alle
+# Monitore ein; im Ausschnitt: C kopieren, S speichern, E swappy, T Text (OCR),
+# Q QR-Code, R aufnehmen, Enter Vorgabe, Esc/Rechtsklick schliessen.
+# Jede Aufnahme landet als Screenshot_<Datum>.png in ~/Bilder/Screenshots
+# (XDG-Bilderordner).
 set -uo pipefail
+
+RICE_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../.." && pwd)"
 
 mode="region"
 edit="no"
@@ -84,6 +88,39 @@ if [ "$mode" = "full" ]; then
 		exit 1
 	fi
 else
+	# Overlay wie in der Haupt-Rice (Quickshell): Standbild, Auswahl, Aktionen.
+	overlay_shot() {
+		local preset="$1" state accent qs_pid i
+		command -v qs >/dev/null 2>&1 || return 1
+		[ -f "$RICE_DIR/config/quickshell/burner-screenshot/shell.qml" ] || return 1
+		state="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/burner-shot.XXXXXX")" || return 1
+		accent="$(sed -n 's/^[[:space:]]*primary:[[:space:]]*\(#[0-9a-fA-F]\{6\}\).*/\1/p' \
+			"$RICE_DIR/config/rofi/colors.rasi" 2>/dev/null | head -1)"
+		[ -n "$accent" ] || accent="#84d6c2"
+
+		RICE_DIR="$RICE_DIR" BURNER_SHOT_STATE="$state" \
+			BURNER_SHOT_PRESET="$preset" BURNER_SHOT_ACCENT="$accent" \
+			qs -p "$RICE_DIR/config/quickshell/burner-screenshot" \
+			>"$state/qs.log" 2>&1 &
+		qs_pid=$!
+
+		# Warten, bis das Overlay fertig ist (done-Marker) oder beendet wurde.
+		# 600 * 0,1 s = 10 min Notbremse, falls Quickshell haengt.
+		for i in $(seq 1 6000); do
+			[ -e "$state/done" ] && break
+			kill -0 "$qs_pid" 2>/dev/null || break
+			sleep 0.1
+		done
+		kill "$qs_pid" 2>/dev/null || true
+		wait "$qs_pid" 2>/dev/null || true
+		rm -rf "$state"
+		return 0
+	}
+
+	if overlay_shot "$([ "$edit" = "yes" ] && echo edit || echo copy)"; then
+		exit 0
+	fi
+
 	if [ "$edit" = "yes" ]; then
 		tmp="$cache/Screenshot_$stamp.png"
 		if ! grab_region >"$tmp"; then

@@ -1,0 +1,756 @@
+#!/usr/bin/env python3
+"""rice-settings-gui – Einstellungsfenster für BurnerLaptopRice (GTK4/Adwaita).
+
+Seitenleiste mit Kategorien und Suchfeld, rechts Karten mit Schaltern.
+Die Farben kommen aus config/hypr/colors.lua (matugen), die Rundung aus
+appearance.json. Alle Schalter rufen die vorhandenen CLI-Skripte auf
+(rice-appearance, rice-bar, rice-wall, rice-monitors, rice-settings …).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+
+RICE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+SCRIPTS = os.path.join(RICE, "scripts")
+STATE = os.path.join(os.path.expanduser("~"), ".local", "state", "burner-rice")
+HOME = os.path.expanduser("~")
+
+APPEARANCE_DEFAULT = {
+    "radius": 20,
+    "alpha": 1.0,
+    "size": 96,
+    "weight": 500,
+    "font": "Noto Sans, JetBrainsMono Nerd Font Propo",
+}
+BAR_DEFAULT = {
+    "stats": True,
+    "media": True,
+    "tray": True,
+    "notify": True,
+    "clock12": False,
+}
+
+FALLBACK = {
+    "background": "#0e1513",
+    "surface": "#0e1513",
+    "surface_container_low": "#151d1b",
+    "surface_container": "#1a2220",
+    "surface_container_high": "#252d2b",
+    "on_surface": "#dee4e0",
+    "on_surface_variant": "#a9c2cc",
+    "outline": "#5f6f6b",
+    "outline_variant": "#33403c",
+    "primary": "#84d6c2",
+    "on_primary": "#00382e",
+    "primary_container": "#005144",
+    "error": "#ffb4ab",
+    "tertiary": "#f0d080",
+}
+
+
+# --------------------------------------------------------------------------- #
+# Hilfsfunktionen
+# --------------------------------------------------------------------------- #
+def script(name: str) -> str:
+    return os.path.join(SCRIPTS, name)
+
+
+def run(cmd: str, wait: bool = False):
+    """Startet einen Befehl im Hintergrund (oder wartet und liefert Text)."""
+    if wait:
+        return subprocess.run(
+            ["/bin/sh", "-c", cmd], capture_output=True, text=True, check=False
+        )
+    subprocess.Popen(
+        ["/bin/sh", "-c", cmd],
+        start_new_session=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return None
+
+
+def out(cmd: str) -> str:
+    return run(cmd, wait=True).stdout.strip()
+
+
+def load_json(name: str, defaults: dict) -> dict:
+    data = dict(defaults)
+    try:
+        with open(os.path.join(STATE, name), encoding="utf-8") as fh:
+            data.update(json.load(fh))
+    except (OSError, ValueError):
+        pass
+    return data
+
+
+def colors() -> dict:
+    palette = dict(FALLBACK)
+    try:
+        text = open(os.path.join(RICE, "config", "hypr", "colors.lua"), encoding="utf-8").read()
+    except OSError:
+        return palette
+    for key, value in re.findall(r'(\w+)\s*=\s*"([0-9a-fA-F]{6,8})"', text):
+        palette[key] = "#" + value
+    return palette
+
+
+def build_css(palette: dict, radius: int) -> str:
+    c = palette
+    return f"""
+.app-bg,
+window,
+.background {{
+    background-color: {c['background']};
+    color: {c['on_surface']};
+}}
+.preview {{
+    border-radius: {radius}px;
+    border: 1px solid {c['outline_variant']};
+}}
+headerbar {{
+    background-color: {c['background']};
+    box-shadow: none;
+    border: none;
+}}
+.sidebar {{
+    background-color: {c['surface_container_low']};
+    padding: 18px 14px;
+}}
+.nav {{
+    background: transparent;
+}}
+.nav row {{
+    border-radius: 14px;
+    padding: 10px 12px;
+    margin-bottom: 4px;
+}}
+.nav row:selected {{
+    background-color: {c['primary_container']};
+    color: {c['on_surface']};
+}}
+.nav row:hover {{
+    background-color: alpha({c['on_surface']}, 0.06);
+}}
+.nav .title {{
+    font-weight: 600;
+}}
+.nav .subtitle,
+.row-sub {{
+    color: {c['on_surface_variant']};
+    font-size: 0.86em;
+}}
+.card {{
+    background-color: {c['surface_container_low']};
+    border: 1px solid {c['outline_variant']};
+    border-radius: {radius}px;
+}}
+.card-row {{
+    padding: 14px 18px;
+}}
+.row-title {{
+    font-weight: 600;
+}}
+.page-title {{
+    font-size: 1.85em;
+    font-weight: 700;
+}}
+.group-title {{
+    font-weight: 600;
+    color: {c['on_surface_variant']};
+    margin: 6px 0 2px 2px;
+}}
+button.pill {{
+    background-color: {c['surface_container_high']};
+    border: 1px solid {c['outline_variant']};
+    border-radius: 999px;
+    padding: 6px 16px;
+    color: {c['on_surface']};
+}}
+button.pill:hover {{
+    background-color: alpha({c['primary']}, 0.16);
+}}
+button.pill.accent {{
+    background-color: {c['primary']};
+    color: {c['on_primary']};
+    border: none;
+}}
+button.pill.accent:hover {{
+    background-color: alpha({c['primary']}, 0.85);
+}}
+button.pill.danger {{
+    color: {c['error']};
+}}
+searchbar, searchentry {{
+    border-radius: 999px;
+}}
+entry {{
+    border-radius: 10px;
+}}
+separator {{
+    background-color: alpha({c['outline_variant']}, 0.7);
+}}
+scale trough {{
+    background-color: {c['surface_container_high']};
+    border-radius: 999px;
+    min-height: 6px;
+}}
+scale highlight {{
+    background-color: {c['primary']};
+    border-radius: 999px;
+}}
+scale slider {{
+    background-color: {c['primary']};
+    border: 2px solid {c['background']};
+    min-width: 16px;
+    min-height: 16px;
+}}
+switch {{
+    background-color: {c['surface_container_high']};
+}}
+switch:checked {{
+    background-color: {c['primary']};
+}}
+"""
+
+
+# --------------------------------------------------------------------------- #
+# Bausteine
+# --------------------------------------------------------------------------- #
+def text_label(text: str, css: str | None = None) -> Gtk.Label:
+    label = Gtk.Label(label=text, xalign=0)
+    label.set_wrap(True)
+    if css:
+        label.add_css_class(css)
+    return label
+
+
+def card_row(title: str, subtitle: str | None, control: Gtk.Widget | None) -> Gtk.Box:
+    box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+    box.add_css_class("card-row")
+
+    labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    labels.set_hexpand(True)
+    labels.append(text_label(title, "row-title"))
+    if subtitle:
+        labels.append(text_label(subtitle, "row-sub"))
+    box.append(labels)
+
+    if control is not None:
+        control.set_valign(Gtk.Align.CENTER)
+        box.append(control)
+    return box
+
+
+def card(*rows: Gtk.Widget) -> Gtk.Box:
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    box.add_css_class("card")
+    box.set_overflow(Gtk.Overflow.HIDDEN)
+    for index, row in enumerate(rows):
+        if index:
+            box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+        box.append(row)
+    return box
+
+
+def pill(label: str, cb, css: str = "pill") -> Gtk.Button:
+    button = Gtk.Button(label=label)
+    for name in css.split():
+        button.add_css_class(name)
+    button.connect("clicked", lambda *_: cb())
+    return button
+
+
+def page_body(*widgets: Gtk.Widget) -> Gtk.ScrolledWindow:
+    inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+    inner.set_margin_top(24)
+    inner.set_margin_bottom(28)
+    inner.set_margin_start(28)
+    inner.set_margin_end(28)
+    for widget in widgets:
+        inner.append(widget)
+
+    scroll = Gtk.ScrolledWindow()
+    scroll.set_child(inner)
+    scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    return scroll
+
+
+def group(title: str) -> Gtk.Label:
+    return text_label(title, "group-title")
+
+
+# --------------------------------------------------------------------------- #
+# Fenster
+# --------------------------------------------------------------------------- #
+PAGES = [
+    ("aussehen", "Aussehen", "Wallpaper, Farben, GTK", "preferences-desktop-wallpaper-symbolic"),
+    ("darstellung", "Darstellung", "Rundung, Deckkraft, Schrift", "applications-graphics-symbolic"),
+    ("leiste", "Leiste", "Module und Uhrzeit", "video-display-symbolic"),
+    ("benachrichtigungen", "Benachrichtigungen", "Stumm, Verlauf", "notifications-symbolic"),
+    ("monitore", "Monitore", "Profile, Neuaufbau", "video-display-symbolic"),
+    ("system", "System", "Idle, Aufnahme, Dateien", "emblem-system-symbolic"),
+    ("sitzung", "Sitzung", "Sperren, Abmelden, Rice", "system-shutdown-symbolic"),
+]
+
+
+class SettingsWindow(Gtk.ApplicationWindow):
+    def __init__(self, app: Gtk.Application):
+        super().__init__(application=app, title="Einstellungen")
+        self.set_default_size(1180, 860)
+        self.palette = colors()
+        self.appearance = load_json("appearance.json", APPEARANCE_DEFAULT)
+        self.bar = load_json("bar.json", BAR_DEFAULT)
+
+        self.toasts = Adw.ToastOverlay()
+        self.set_child(self.toasts)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        root.add_css_class("app-bg")
+        self.toasts.set_child(root)
+        root.append(Adw.HeaderBar())
+
+        body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        body.set_vexpand(True)
+        root.append(body)
+
+        # --- Seitenleiste -------------------------------------------------- #
+        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        sidebar.add_css_class("sidebar")
+        sidebar.set_size_request(300, -1)
+        body.append(sidebar)
+
+        search = Gtk.SearchEntry(placeholder_text="Einstellung suchen …")
+        search.connect("search-changed", self.on_search)
+        sidebar.append(search)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_vexpand(True)
+        sidebar.append(scroller)
+
+        self.nav = Gtk.ListBox()
+        self.nav.add_css_class("nav")
+        self.nav.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.nav.connect("row-selected", self.on_nav)
+        scroller.set_child(self.nav)
+        self.nav_rows = []
+
+        for key, title, subtitle, icon in PAGES:
+            self.nav.append(self.nav_row(key, title, subtitle, icon))
+
+        # --- Inhalt -------------------------------------------------------- #
+        self.stack = Gtk.Stack()
+        self.stack.set_hexpand(True)
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        body.append(self.stack)
+
+        self.builders = {
+            "aussehen": self.page_aussehen,
+            "darstellung": self.page_darstellung,
+            "leiste": self.page_leiste,
+            "benachrichtigungen": self.page_benachrichtigungen,
+            "monitore": self.page_monitore,
+            "system": self.page_system,
+            "sitzung": self.page_sitzung,
+        }
+        for key in self.builders:
+            self.reload(key)
+
+        self.apply_css()
+        start = sys.argv[1] if len(sys.argv) > 1 else ""
+        row = self.nav_rows[0][1]
+        for key, candidate in self.nav_rows:
+            if start and key == start:
+                row = candidate
+        self.nav.select_row(row)
+
+    # -- Infrastruktur ------------------------------------------------------ #
+    def apply_css(self):
+        radius = int(self.appearance.get("radius", 20))
+        provider = Gtk.CssProvider()
+        provider.load_from_data(build_css(self.palette, radius).encode())
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        self.css_provider = provider
+
+    def toast(self, message: str):
+        self.toasts.add_toast(Adw.Toast.new(message))
+
+    def reload(self, key: str):
+        self.appearance = load_json("appearance.json", APPEARANCE_DEFAULT)
+        self.bar = load_json("bar.json", BAR_DEFAULT)
+        page = self.builders[key]()
+        old = self.stack.get_child_by_name(key)
+        if old is not None:
+            self.stack.remove(old)
+        self.stack.add_named(page, key)
+
+    def reload_all(self):
+        visible = self.stack.get_visible_child_name()
+        for key in self.builders:
+            self.reload(key)
+        self.apply_css()
+        if visible:
+            self.stack.set_visible_child_name(visible)
+
+    def action(self, cmd: str, message: str, refresh: bool = True):
+        run(cmd)
+        self.toast(message)
+        if refresh:
+            GLib.timeout_add(600, self._delayed_refresh)
+
+    def _delayed_refresh(self):
+        self.reload_all()
+        return False
+
+    def nav_row(self, key, title, subtitle, icon):
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        image = Gtk.Image.new_from_icon_name(icon)
+        image.set_pixel_size(20)
+        image.set_valign(Gtk.Align.CENTER)
+        box.append(image)
+        labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        labels.append(text_label(title, "title"))
+        labels.append(text_label(subtitle, "subtitle"))
+        box.append(labels)
+
+        row = Gtk.ListBoxRow()
+        row.set_child(box)
+        row.page_key = key
+        row.search_text = f"{title} {subtitle} {key}".lower()
+        self.nav_rows.append((key, row))
+        return row
+
+    def on_nav(self, _listbox, row):
+        if row is not None:
+            self.stack.set_visible_child_name(row.page_key)
+
+    def on_search(self, entry):
+        needle = entry.get_text().strip().lower()
+        for _key, row in self.nav_rows:
+            row.set_visible(not needle or needle in row.search_text)
+
+    # -- Aussehen ----------------------------------------------------------- #
+    def page_aussehen(self):
+        wallpaper = os.path.basename(
+            os.path.realpath(os.path.join(STATE, "current_wallpaper"))
+        )
+        gtk_on = os.path.exists(os.path.join(HOME, ".config", "gtk-3.0", "burner-colors.css"))
+
+        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        buttons.append(pill("Wallpaper wählen", lambda: self.action(f"{script('rice-settings')} wallpaper-pick", "Wallpaper-Auswahl geöffnet")))
+        buttons.append(pill("Zufällig", lambda: self.action(f"{script('rice-wall')} --random", "Neues Zufallswallpaper")))
+        buttons.append(pill("Favorisieren", lambda: self.action(f"{script('rice-wall')} --favorite", "Wallpaper gemerkt")))
+
+        gtk_switch = Gtk.Switch(active=gtk_on)
+        gtk_switch.connect(
+            "notify::active",
+            lambda sw, _p: self.action(
+                f"{script('rice-settings')} {'gtk-on' if sw.get_active() else 'gtk-off'}",
+                "GTK-Farben an" if sw.get_active() else "GTK-Farben aus",
+                refresh=False,
+            ),
+        )
+
+        preview = Gtk.Picture()
+        preview_path = os.path.realpath(os.path.join(STATE, "current_wallpaper"))
+        if os.path.exists(preview_path):
+            preview.set_filename(preview_path)
+        preview.set_content_fit(Gtk.ContentFit.COVER)
+        preview.set_size_request(-1, 240)
+        preview.add_css_class("preview")
+        preview.set_overflow(Gtk.Overflow.HIDDEN)
+
+        return page_body(
+            text_label("Aussehen", "page-title"),
+            preview,
+            group("Wallpaper"),
+            card(
+                card_row("Aktuelles Bild", wallpaper, None),
+                card_row("Wallpaper", "Bild wählen, zufällig ziehen oder merken", buttons),
+            ),
+            group("Farben"),
+            card(
+                card_row("GTK-Farben", "Wallpaper-Palette auf GTK-Apps anwenden", gtk_switch),
+                card_row(
+                    "Palette neu erzeugen",
+                    "Farben aus dem aktuellen Wallpaper berechnen",
+                    pill("Neu erzeugen", lambda: self.action(f"{script('rice-settings')} colors-regen", "Farben neu berechnet")),
+                ),
+            ),
+        )
+
+    # -- Darstellung -------------------------------------------------------- #
+    def page_darstellung(self):
+        radius = float(self.appearance.get("radius", 20))
+        alpha = float(self.appearance.get("alpha", 1.0))
+        size = float(self.appearance.get("size", 96))
+
+        def save(key, value):
+            cmd = f"{script('rice-appearance')} set {key} {value}"
+            run(cmd)
+
+        radius_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 40, 1)
+        radius_scale.set_value(radius)
+        radius_scale.set_draw_value(True)
+        radius_scale.set_size_request(200, -1)
+        radius_scale.connect("value-changed", lambda s: save("radius", int(s.get_value())))
+
+        alpha_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 40, 100, 1)
+        alpha_scale.set_value(round(alpha * 100))
+        alpha_scale.set_draw_value(False)
+        alpha_scale.set_size_request(200, -1)
+        alpha_scale.connect("value-changed", lambda s: save("alpha", round(s.get_value() / 100, 2)))
+
+        size_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 88, 110, 1)
+        size_scale.set_value(size)
+        size_scale.set_draw_value(True)
+        size_scale.set_size_request(200, -1)
+        size_scale.connect("value-changed", lambda s: save("size", int(s.get_value())))
+
+        weight = Gtk.DropDown.new_from_strings(["400 · normal", "500 · medium", "700 · fett"])
+        current_weight = int(self.appearance.get("weight", 500))
+        weight.set_selected({400: 0, 500: 1, 700: 2}.get(current_weight, 1))
+        weight.connect(
+            "notify::selected",
+            lambda w, _p: save("weight", [400, 500, 700][w.get_selected()]),
+        )
+
+        return page_body(
+            text_label("Darstellung", "page-title"),
+            group("Karten"),
+            card(
+                card_row("Rundung", "Ecken der Leisten-Karten und Menüs", radius_scale),
+                card_row("Deckkraft", "0,4 bis 1,0 – wie durchsichtig die Karten sind", alpha_scale),
+            ),
+            group("Schrift"),
+            card(
+                card_row("Größe in Prozent", "Schriftgröße der Leiste", size_scale),
+                card_row("Schriftstärke", "Dicke der Leisten-Schrift", weight),
+                card_row("Schriftfamilie", self.appearance.get("font", "Noto Sans"), None),
+            ),
+            card(
+                card_row(
+                    "Zurücksetzen",
+                    "Rundung 20, Deckkraft 1,0, Schrift 96 % / 500",
+                    pill("Zurücksetzen", lambda: self.action(f"{script('rice-appearance')} reset", "Darstellung zurückgesetzt")),
+                )
+            ),
+        )
+
+    # -- Leiste ------------------------------------------------------------- #
+    def page_leiste(self):
+        def toggle(key, label, subtitle):
+            switch = Gtk.Switch(active=bool(self.bar.get(key, True)))
+            switch.connect(
+                "notify::active",
+                lambda sw, _p: self.action(
+                    f"{script('rice-bar')} set {key} {'on' if sw.get_active() else 'off'}",
+                    f"{label} {'an' if sw.get_active() else 'aus'}",
+                    refresh=False,
+                ),
+            )
+            return card_row(label, subtitle, switch)
+
+        clock12 = Gtk.Switch(active=bool(self.bar.get("clock12", False)))
+        clock12.connect(
+            "notify::active",
+            lambda sw, _p: self.action(
+                f"{script('rice-bar')} set clock12 {'on' if sw.get_active() else 'off'}",
+                "12-Stunden-Uhr" if sw.get_active() else "24-Stunden-Uhr",
+                refresh=False,
+            ),
+        )
+
+        return page_body(
+            text_label("Leiste", "page-title"),
+            group("Links"),
+            card(
+                toggle("stats", "Systemwerte", "CPU, GPU und RAM anzeigen"),
+                toggle("tray", "Tray", "Symbole laufender Programme"),
+            ),
+            group("Mitte"),
+            card(
+                toggle("media", "Medien-Titel", "Aktuellen Titel in der Leiste zeigen"),
+                card_row("Workspaces", "Immer sichtbar (Kanji)", None),
+                card_row("Uhr", "12- oder 24-Stunden-Anzeige", clock12),
+            ),
+            group("Rechts"),
+            card(
+                toggle("notify", "Glocke", "Benachrichtigungs-Symbol"),
+                card_row("Netz, Bluetooth, Akku, Audio", "Immer sichtbar", None),
+            ),
+            card(
+                card_row(
+                    "Zurücksetzen",
+                    "Alle Module wieder einschalten",
+                    pill("Zurücksetzen", lambda: self.action(f"{script('rice-bar')} reset", "Leiste zurückgesetzt")),
+                )
+            ),
+        )
+
+    # -- Benachrichtigungen ------------------------------------------------- #
+    def page_benachrichtigungen(self):
+        dnd = "do-not-disturb" in out("makoctl mode 2>/dev/null")
+        switch = Gtk.Switch(active=dnd)
+        switch.connect(
+            "notify::active",
+            lambda sw, _p: self.action(f"{script('rice-settings')} dnd-toggle", "Stumm umgeschaltet", refresh=False),
+        )
+
+        return page_body(
+            text_label("Benachrichtigungen", "page-title"),
+            group("Mitteilungen"),
+            card(
+                card_row("Nicht stören", "Meldungen stumm schalten", switch),
+                card_row(
+                    "Alle schließen",
+                    "Aktuell sichtbare Meldungen ausblenden",
+                    pill("Schließen", lambda: self.action(f"{script('rice-settings')} notify-clear", "Meldungen geschlossen", refresh=False)),
+                ),
+                card_row(
+                    "Test",
+                    "Beispiel-Meldung anzeigen",
+                    pill("Testen", lambda: self.action(f"{script('rice-settings')} notify-test", "Testmeldung gesendet", refresh=False)),
+                ),
+            ),
+            group("Darstellung"),
+            card(
+                card_row("Stil", "Karten mit Papierfarben aus dem Wallpaper", None),
+            ),
+        )
+
+    # -- Monitore ----------------------------------------------------------- #
+    def profiles(self):
+        names = []
+        text = out(f"{script('rice-monitors')} list 2>/dev/null")
+        for line in text.splitlines():
+            match = re.match(r"\s*\*?\s*\d+\s+(.+)$", line)
+            if match:
+                name = re.sub(r"\s+\(\d+ Anschl(ü|u)ss(e|en)\)\s*$", "", match.group(1)).strip()
+                if name:
+                    names.append(name)
+        return names
+
+    def page_monitore(self):
+        names = self.profiles()
+        dropdown = Gtk.DropDown.new_from_strings(names or ["keine Profile"])
+        dropdown.connect(
+            "notify::selected",
+            lambda d, _p: self.action(
+                f"{script('rice-monitors')} apply '{names[d.get_selected()]}'",
+                f"Profil {names[d.get_selected()]} aktiv",
+            ) if names else None,
+        )
+
+        entry = Gtk.Entry(placeholder_text="Name für das aktuelle Profil")
+        entry.set_size_request(240, -1)
+
+        def save_profile():
+            name = entry.get_text().strip()
+            if not name:
+                self.toast("Bitte einen Namen eingeben")
+                return
+            self.action(f"{script('rice-monitors')} save '{name}'", f"Profil {name} gespeichert")
+
+        return page_body(
+            text_label("Monitore", "page-title"),
+            group("Profile"),
+            card(
+                card_row("Profil anwenden", "Anordnung, Auflösung und Drehung laden", dropdown),
+                card_row(
+                    "Nächstes Profil",
+                    "Zwischen gespeicherten Anordnungen wechseln",
+                    pill("Weiter", lambda: self.action(f"{script('rice-monitors')} next", "Nächstes Monitorprofil")),
+                ),
+            ),
+            group("Speichern"),
+            card(card_row("Aktuelle Anordnung", "Als neues Profil ablegen", pill("Speichern", save_profile))),
+            card(
+                card_row(
+                    "Bildschirm neu aufbauen",
+                    "Für eingefrorene oder schwarze Ausgänge",
+                    pill("Neu aufbauen", lambda: self.action(f"{script('rice-monitors')} rearm", "Bildschirm neu aufgebaut")),
+                )
+            ),
+        )
+
+    # -- System ------------------------------------------------------------- #
+    def page_system(self):
+        idle = out(f"grep -oP 'timeout = \\K[0-9]+' {RICE}/config/hypr/hypridle.conf 2>/dev/null | paste -sd'/' -") or "unbekannt"
+
+        return page_body(
+            text_label("System", "page-title"),
+            group("Sitzung"),
+            card(
+                card_row("Ruhezeiten", f"Sperren / Bildschirm aus / Dimmen: {idle} s",
+                         pill("Bearbeiten", lambda: self.action(f"{script('rice-settings')} idle-edit", "Idle-Konfiguration geöffnet", refresh=False))),
+                card_row("Konfiguration neu laden", "Hyprland-Config erneut einlesen",
+                         pill("Neu laden", lambda: self.action(f"{script('rice-settings')} config-reload", "Konfiguration neu geladen"))),
+                card_row("Leiste neu starten", "waybar beenden und neu starten",
+                         pill("Neu starten", lambda: self.action(f"{script('rice-settings')} bar-restart", "Leiste neu gestartet", refresh=False))),
+            ),
+            group("Werkzeuge"),
+            card(
+                card_row("Aufnahme", "Bildschirm oder Bereich aufnehmen",
+                         pill("Start", lambda: self.action(f"{script('rice-settings')} record", "Aufnahme läuft", refresh=False))),
+                card_row("Aufnahme stoppen", "Laufende Aufnahme beenden",
+                         pill("Stop", lambda: self.action(f"{script('rice-settings')} record-stop", "Aufnahme beendet", refresh=False))),
+                card_row("Emoji", "Zeichen suchen und kopieren",
+                         pill("Öffnen", lambda: self.action(f"{script('rice-settings')} emoji", "Emoji-Auswahl geöffnet", refresh=False))),
+                card_row("Tastenkürzel", "Alle Belegungen ansehen",
+                         pill("Ansehen", lambda: self.action(f"{script('rice-settings')} keybinds", "Tastenkürzel geöffnet", refresh=False))),
+            ),
+            group("Dateien"),
+            card(
+                card_row("hyprland.lua", "Fenster, Effekte, Eingabe",
+                         pill("Bearbeiten", lambda: self.action(f"{script('rice-settings')} hypr-edit", "Editor geöffnet", refresh=False))),
+                card_row("keybinds.lua", "Tastenbelegungen",
+                         pill("Bearbeiten", lambda: self.action(f"{script('rice-settings')} keybinds-edit", "Editor geöffnet", refresh=False))),
+            ),
+        )
+
+    # -- Sitzung ------------------------------------------------------------ #
+    def page_sitzung(self):
+        return page_body(
+            text_label("Sitzung", "page-title"),
+            group("Aktionen"),
+            card(
+                card_row("Sperren", "Bildschirm sperren", pill("Sperren", lambda: self.action(f"{script('rice-settings')} lock", "Sperrbildschirm", refresh=False))),
+                card_row("Power-Menü", "Abmelden, Neustart, Ausschalten", pill("Öffnen", lambda: self.action(f"{script('rice-settings')} power", "Power-Menü geöffnet", refresh=False))),
+            ),
+            group("Rice wechseln"),
+            card(
+                card_row("Haupt-Rice", "Zurück zur großen Hyprland-Rice",
+                         pill("Wechseln", lambda: self.action(f"{script('rice-switch')} main", "Haupt-Rice aktiv", refresh=False), "pill danger")),
+            ),
+        )
+
+
+class SettingsApp(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="de.benedikt.RiceSettings", flags=Gio.ApplicationFlags.FLAGS_NONE)
+        self.connect("activate", self.on_activate)
+        self.window = None
+
+    def on_activate(self, _app):
+        if self.window is None:
+            self.window = SettingsWindow(self)
+        self.window.present()
+
+
+if __name__ == "__main__":
+    SettingsApp().run(None)

@@ -15,7 +15,7 @@ DEST="$HOME/.local/share/burner-rice"
 BIN="$HOME/.local/bin"
 STATE="$HOME/.local/state/burner-rice"
 
-DEPS=(hyprland waybar mako matugen awww rofi kitty hyprlock hypridle grim slurp
+DEPS=(hyprland waybar mako matugen awww rofi kitty hyprlock hypridle grim slurp python-gobject gtk4 libadwaita
 	wl-clipboard cliphist swappy imagemagick hyprpicker jq curl brightnessctl
 	playerctl pavucontrol bluez-utils networkmanager)
 # optional (Tray-Symbole, werden nicht automatisch gestartet):
@@ -41,7 +41,7 @@ if [ "${1:-}" = "--uninstall" ]; then
 	pkill -x hypridle 2>/dev/null || true
 	pkill -x awww-daemon 2>/dev/null || true
 	rm -rf "$DEST"
-	for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar; do
+	for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui; do
 		[ -L "$BIN/$f" ] && rm -f "$BIN/$f"
 	done
 
@@ -82,7 +82,7 @@ fi
 
 echo "==> Skripte ausfuehrbar machen"
 chmod +x "$DEST"/scripts/* "$DEST"/config/hypr/scripts/*.sh
-for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar; do
+for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui; do
 	ln -sfn "$DEST/scripts/$f" "$BIN/$f"
 done
 

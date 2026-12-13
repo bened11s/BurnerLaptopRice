@@ -32,7 +32,7 @@ Hyprland 0.57+**.
 | **Emoji** | Picker aus der Unicode-Datenbank (`SUPER + Period`), Auswahl in der Zwischenablage |
 | **Tastenkürzel** | durchsuchbare Übersicht der aktiven Binds (`SUPER + K`) |
 | **Monitore** | Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
-| **Einstellungen** | zentrales Menü (`SUPER + SHIFT + G`): Wallpaper, Darstellung, Leiste, Farben, Benachrichtigungen, Profile, Aufnahme, Sperre, Wechsel |
+| **Einstellungen** | GTK-Fenster (`SUPER + SHIFT + G`): Seitenleiste mit Suche, Karten mit Schaltern und Reglern – Wallpaper, Darstellung, Leiste, Benachrichtigungen, Monitore, System, Sitzung |
 | **Darstellung** | Rundung, Deckkraft, Schriftgröße/-stärke der Leiste – `rice-appearance`, schreibt `waybar/style.css` aus `style.css.in` |
 | **Leiste** | Module einzeln an/aus (CPU/GPU/RAM, Medien, Tray, Glocke, 12-h-Uhr) – `rice-bar`, Zustand in `$STATE/bar.json` |
 
@@ -109,7 +109,7 @@ rofi/mako/hyprlock das Gegenstück.
 | `SUPER + A` / `SUPER + N` | Nicht stören / alle Benachrichtigungen weg |
 | `SUPER + I` | Systemmonitor (btop) |
 | `SUPER + X` | Power-Menü |
-| `SUPER + SHIFT + G` | Einstellungen (Wallpaper, Farben, Leiste, Aufnahme …) |
+| `SUPER + SHIFT + G` | Einstellungen öffnen (Fenster, `rice-settings-gui`) |
 | `SUPER + L` | sperren |
 | `SUPER + ALT + L` | Sperre retten (falls hyprlock fehlt) |
 | `SUPER + SHIFT + L` | Standby |

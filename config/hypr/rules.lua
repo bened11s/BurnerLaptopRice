@@ -24,6 +24,13 @@ hl.window_rule({ match = { class = "^(org.gnome.Nautilus|dolphin)$" }, opacity =
 hl.window_rule({ match = { class = "^(gedit|org.gnome.TextEditor|mousepad)$" }, opacity = "0.9 0.9 override" })
 hl.window_rule({ match = { class = "^(org.pulseaudio.pavucontrol)$" }, float = true, size = "50% 60%", opacity = "0.9 0.9 override" })
 hl.window_rule({ match = { class = "^kitty$" }, opacity = "0.9 0.9 override" })
+hl.window_rule({
+	match = { class = "^de\\.benedikt\\.RiceSettings$" },
+	float = true,
+	size = "1180 860",
+	center = true,
+	opacity = "1.0 1.0 override"
+})
 
 -- Chat und Musik
 hl.window_rule({ match = { class = "^(discord|vesktop|org.telegram.desktop)$" }, opacity = "0.85 0.7 override" })
