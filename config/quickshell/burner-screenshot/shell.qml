@@ -59,7 +59,6 @@ ShellRoot {
 	}
 
 	function setSel(screen: string, x: real, y: real, w: real, h: real): void {
-		console.log("setSel", screen, Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 		root.selScreen = screen;
 		root.selX = Math.round(x);
 		root.selY = Math.round(y);
@@ -197,12 +196,6 @@ ShellRoot {
 					shot: root.shotFor(win.monitorName)
 					windows: root.windowsOn(win.monitorName)
 				}
-				Text {
-					z: 9999
-					x: 20; y: 80
-					color: "red"; font.pixelSize: 18
-					text: "win=" + win.width + "x" + win.height + " active=" + root.active
-				}
 			}
 		}
 	}
@@ -238,8 +231,6 @@ ShellRoot {
 		Component.onCompleted: {
 			view.shown = true;
 			view.forceActiveFocus();
-			if (Quickshell.env("BURNER_SHOT_TEST") === "full")
-				testTimer.start();
 		}
 
 		function clamp(v: real, lo: real, hi: real): real {
@@ -402,7 +393,7 @@ ShellRoot {
 				NumberAnimation { duration: 120 }
 			}
 
-			readonly property color tint: "#80ff0000"
+			readonly property color tint: "#80000000"
 
 			Rectangle {
 				width: view.width
@@ -540,7 +531,6 @@ ShellRoot {
 				: Qt.CrossCursor
 
 			onPressed: mouse => {
-				console.log("press", mouse.x, mouse.y, view.mode);
 				if (mouse.button === Qt.RightButton) {
 					root.finish();
 					return;
@@ -564,7 +554,6 @@ ShellRoot {
 			}
 
 			onPositionChanged: mouse => {
-				console.log("pos", mouse.x, mouse.y, view.mode, mouse.buttons);
 				const square = (mouse.modifiers & Qt.ShiftModifier) !== 0;
 				switch (view.mode) {
 				case "pending":
@@ -595,7 +584,6 @@ ShellRoot {
 				if (mouse.button !== Qt.LeftButton)
 					return;
 				const mode = view.mode;
-				console.log("release", mode, mouse.x, mouse.y);
 				view.mode = "idle";
 				if (mode === "pending") {
 					view.pick(mouse.x, mouse.y);
@@ -614,21 +602,6 @@ ShellRoot {
 			onExited: view.hoverWin = null
 		}
 
-		Timer {
-			id: testTimer
-			interval: 500
-			onTriggered: root.setSel(view.screenName, 0, 0, view.width, view.height)
-		}
-
-		Text {
-			z: 9999
-			x: 20; y: 110
-			color: "white"; font.pixelSize: 18
-			text: "view=" + view.width + "x" + view.height + " shown=" + view.shown
-				+ " shot=" + (view.shot ? "yes" : "no") + " owner=" + view.owner
-				+ " sel=" + root.selX + "," + root.selY + " " + root.selW + "x" + root.selH
-		}
-
 		// ---- Werkzeugleiste ----
 		Rectangle {
 			id: toolbar
@@ -640,6 +613,8 @@ ShellRoot {
 			readonly property bool shown: view.editable && view.mode === "idle"
 			readonly property bool hovered: barHover.hovered
 
+			width: implicitWidth
+			height: implicitHeight
 			implicitWidth: row.implicitWidth + 10
 			implicitHeight: 36
 			visible: opacity > 0
@@ -683,8 +658,8 @@ ShellRoot {
 						readonly property bool last: slot.modelData.id === "record"
 						readonly property bool primary: slot.modelData.id === root.preset
 
-						implicitWidth: button.implicitWidth + (slot.last ? 9 : 0)
-						implicitHeight: button.implicitHeight
+						implicitWidth: button.width + (slot.last ? 9 : 0)
+						implicitHeight: button.height
 
 						Rectangle {
 							visible: slot.last

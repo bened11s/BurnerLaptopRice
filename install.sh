@@ -17,9 +17,10 @@ STATE="$HOME/.local/state/burner-rice"
 
 DEPS=(hyprland waybar mako matugen awww rofi kitty hyprlock hypridle grim slurp python-gobject gtk4 libadwaita
 	wl-clipboard cliphist swappy imagemagick hyprpicker jq curl brightnessctl
-	playerctl pavucontrol bluez-utils networkmanager)
+	playerctl pavucontrol bluez-utils networkmanager quickshell)
 # optional (Tray-Symbole, werden nicht automatisch gestartet):
 # network-manager-applet, blueman
+# optional (Screenshot-Overlay): tesseract tesseract-data-deu tesseract-data-eng zbar
 
 die() {
 	echo "Fehler: $*" >&2

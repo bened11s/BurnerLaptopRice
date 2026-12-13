@@ -28,7 +28,7 @@ Hyprland 0.57+**.
 | **GTK** | GTK-3/4-Apps bekommen die Wallpaper-Farben (Import wird beim Rückwechsel entfernt) |
 | **Clipboard** | cliphist + rofi (`SUPER + V`), Verlauf bleibt über Rice-Wechsel hinweg |
 | **Aufnahme** | gpu-screen-recorder: ganze Fläche oder Bereich mit slurp, Ton optional (`SUPER + ALT + R`) |
-| **Screenshots** | fokussierter Monitor (`Print`) oder Bereich mit eingefrorenem Bild (`SUPER + SHIFT + S`), Bearbeiten in swappy; Ablage in `~/Bilder/Screenshots` und Zwischenablage |
+| **Screenshots** | Overlay (Quickshell) mit eingefrorenem Bild: Bereich ziehen, Fenster anklicken oder Monitor; `C` kopieren, `S` speichern, `E` swappy, `T` Text (OCR), `Q` QR-Code, `R` aufnehmen; `Print` nimmt den fokussierten Monitor auf (`~/Bilder/Screenshots`) |
 | **Emoji** | Picker aus der Unicode-Datenbank (`SUPER + Period`), Auswahl in der Zwischenablage |
 | **Tastenkürzel** | durchsuchbare Übersicht der aktiven Binds (`SUPER + K`) |
 | **Monitore** | Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
@@ -50,8 +50,9 @@ Kopiert nach `~/.local/share/burner-rice`, legt die Befehle `rice-switch`,
 
 Benötigt: `waybar mako matugen awww rofi kitty hyprlock hypridle grim slurp
 wl-clipboard jq curl brightnessctl playerctl pavucontrol bluez-utils
-networkmanager`
-(install.sh prüft das).
+networkmanager quickshell`
+(install.sh prüft das). Für OCR und QR-Codes im Screenshot-Overlay zusätzlich
+`tesseract` (mit `tesseract-data-deu`/`-eng`) und `zbar`.
 
 ## Umschalten
 
@@ -138,9 +139,9 @@ rofi/mako/hyprlock das Gegenstück.
 | `SUPER + SHIFT + M` | Ton stumm |
 | `End` | alle Mikrofone stumm |
 | `CTRL + SUPER + Space` | Play/Pause |
-| `Print` | Screenshot des fokussierten Monitors |
-| `SUPER + SHIFT + S` | Screenshot Bereich (eingefrorenes Bild) |
-| `SUPER + SHIFT + ALT + S` | Screenshot Bereich, in swappy bearbeiten |
+| `Print` | Screenshot des fokussierten Monitors (Zwischenablage + `~/Bilder/Screenshots`) |
+| `SUPER + SHIFT + S` | Screenshot-Overlay: Bereich/Fenster wählen, dann `C` kopieren, `S` speichern, `E` bearbeiten, `T` Text, `Q` QR, `R` aufnehmen |
+| `SUPER + SHIFT + ALT + S` | Screenshot-Overlay, `Enter` bearbeitet direkt in swappy |
 | `SUPER + V` | Zwischenablage-Verlauf |
 | `SUPER + ALT + V` | aus Zwischenablage löschen |
 | `SUPER + SHIFT + C` | Farbpipette |

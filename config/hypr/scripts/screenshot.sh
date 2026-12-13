@@ -7,8 +7,9 @@
 # Das Overlay (Quickshell, config/quickshell/burner-screenshot) friert alle
 # Monitore ein; im Ausschnitt: C kopieren, S speichern, E swappy, T Text (OCR),
 # Q QR-Code, R aufnehmen, Enter Vorgabe, Esc/Rechtsklick schliessen.
-# Jede Aufnahme landet als Screenshot_<Datum>.png in ~/Bilder/Screenshots
-# (XDG-Bilderordner).
+# C legt die Aufnahme im Cache ab (Link in der Benachrichtigung: Speichern oder
+# Bearbeiten), S schreibt direkt Screenshot_<Datum>.png nach ~/Bilder/Screenshots.
+# Ohne Quickshell faellt der Bereichsmodus auf hyprpicker + slurp zurueck.
 set -uo pipefail
 
 RICE_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../.." && pwd)"
@@ -93,6 +94,9 @@ else
 		local preset="$1" state accent qs_pid i
 		command -v qs >/dev/null 2>&1 || return 1
 		[ -f "$RICE_DIR/config/quickshell/burner-screenshot/shell.qml" ] || return 1
+		# Nur ein Overlay gleichzeitig (Doppelstart durch hektisches Druecken).
+		pkill -f -- "qs -p $RICE_DIR/config/quickshell/burner-screenshot" \
+			>/dev/null 2>&1 || true
 		state="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/burner-shot.XXXXXX")" || return 1
 		accent="$(sed -n 's/^[[:space:]]*primary:[[:space:]]*\(#[0-9a-fA-F]\{6\}\).*/\1/p' \
 			"$RICE_DIR/config/rofi/colors.rasi" 2>/dev/null | head -1)"

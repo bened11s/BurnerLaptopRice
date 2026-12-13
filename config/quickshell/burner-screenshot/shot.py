@@ -103,8 +103,11 @@ def op_freeze(args):
         del w["_z"]
 
     out(shots=shots, windows=windows, monitors=[
+        # Bei gedrehten Monitoren (transform 1/3) sind Breite und Hoehe in der
+        # Layout-Groesse vertauscht; das PPM von grim ist bereits gedreht.
         {"name": m["name"], "x": m["x"], "y": m["y"], "scale": m["scale"],
-         "w": round(m["width"] / m["scale"]), "h": round(m["height"] / m["scale"])}
+         "w": round(m["height"] / m["scale"]) if m.get("transform", 0) % 2 else round(m["width"] / m["scale"]),
+         "h": round(m["width"] / m["scale"]) if m.get("transform", 0) % 2 else round(m["height"] / m["scale"])}
         for m in monitors])
 
 
