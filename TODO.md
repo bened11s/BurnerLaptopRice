@@ -25,13 +25,19 @@
 - GTK-Farben: matugen schreibt `burner-colors.css` für GTK 3 und 4,
   `rice-switch main` entfernt den Import wieder.
 - Wallpaper-Favoriten: `rice-wall --favorite`, Favoriten stehen oben im Picker.
+- Aufnahme: `scripts/rice-record` (ganze Fläche, Bereich mit slurp, Ton
+  optional, ein zweiter Aufruf stoppt). Clips nach `~/Videos/Recordings`.
+- Emoji-Picker: `scripts/rice-emoji` (Liste aus der Unicode-Datenbank,
+  Cache in `$STATE/emoji.txt`).
+- Tastenkürzel-Übersicht: `scripts/rice-keybinds`. Befehle kommen aus
+  `$STATE/keybinds.tsv`, das `keybinds.lua` beim Anwenden schreibt –
+  `hyprctl binds` liefert bei Lua-Binds den Befehl nicht mehr mit.
+- Monitor-Profile: `scripts/rice-monitors` (list/save/apply/next/delete).
+  Ein Profil wird nur angewendet, wenn der fokussierte Monitor darin
+  vorkommt; sonst Abbruch statt schwarzem Bildschirm.
 - Doku/README aktualisiert.
 
 ## Nächste Schritte
 
-- Aufnahme-Binds (`gpu-screen-recorder` ist installiert) als `rice-record`.
-- Emoji-Picker (`SUPER+Period`) und Tastenkürzel-Übersicht (`SUPER+K`)
-  als rofi-Module – in der Haupt-Rice vorhanden, hier bewusst noch nicht.
-- Monitor-Profile (`ALT+M` / `ALT+SHIFT+M`).
 - Tray-Apps: `network-manager-applet` und `blueman` installieren, dann füllt
   sich der Tray (aktuell nur bei laufenden Apps belegt).

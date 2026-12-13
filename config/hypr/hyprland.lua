@@ -179,9 +179,12 @@ hl.animation({ leaf = "windows", enabled = true, speed = 5, bezier = "bounce", s
 -- ---------------------------------------------------------------------------
 -- Fenster- und Layer-Regeln
 --------------------------------------------------------------------------------
-require("rules")
+-- dofile statt require: beim erneuten Anwenden (rice-switch --reload) würde
+-- require die schon geladenen Module aus package.loaded nehmen und die
+-- neuen Tastenbelegungen nie ausführen.
+dofile(DIR .. "/rules.lua")
 
 -- ---------------------------------------------------------------------------
 -- Tasten
 --------------------------------------------------------------------------------
-require("keybinds")
+dofile(DIR .. "/keybinds.lua")

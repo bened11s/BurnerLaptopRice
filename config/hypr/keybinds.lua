@@ -6,8 +6,12 @@ local info = debug.getinfo(1, "S").source
 local DIR = info:sub(2):match("^(.*)/[^/]+$")
 local RICE = DIR:gsub("/config/hypr$", "")
 local SCRIPTS = DIR .. "/scripts"
+local STATE = (os.getenv("HOME") or "") .. "/.local/state/burner-rice"
+local recorded = {}
+local pending_cmd = nil
 
 local function run(cmd)
+	pending_cmd = cmd
 	return hl.dsp.exec_cmd(cmd)
 end
 
@@ -15,24 +19,22 @@ end
 local function bind(keys, action, opts)
 	pcall(hl.unbind, keys)
 	hl.bind(keys, action, opts)
+	if pending_cmd then
+		recorded[#recorded + 1] = keys .. "\t" .. pending_cmd
+		pending_cmd = nil
+	end
 end
 
 -- Der Super-Tap der Haupt-Rice (Shell-Menü / 6x = Shell-Reload) hat hier
 -- nichts zu suchen: er hat im Burner-Modus die Shell der Haupt-Rice gestartet.
 pcall(hl.unbind, "SUPER + SUPER_L")
 
--- Kombinationen, die es hier nicht gibt (Shell-Ansichten, Aufnahme,
--- Bildschirm-Profile). Ohne Unbind würden sie ins Leere greifen.
+-- Kombinationen, die es hier nicht gibt (Shell-Ansichten). Ohne Unbind
+-- würden sie ins Leere greifen.
 local drop = {
-	"SUPER + K",
-	"SUPER + Period",
 	"SUPER + Tab",
 	"SUPER + ALT + D",
-	"SUPER + ALT + M",
 	"SUPER + ALT + SHIFT + M",
-	"CTRL + ALT + R",
-	"SUPER + ALT + R",
-	"SUPER + SHIFT + ALT + R",
 }
 for i = 1, #drop do
 	pcall(hl.unbind, drop[i])
@@ -51,6 +53,7 @@ bind("SUPER + P", run("kate"))
 bind("SUPER + E", run("dolphin"))
 bind("CTRL + ALT + V", run("pavucontrol"))
 bind("SUPER + B", run(RICE .. "/scripts/rice-bluetooth"))
+bind("SUPER + ALT + N", run(RICE .. "/scripts/rice-wifi"))
 
 -- Shell-Ansichten --------------------------------------------------------
 bind("SUPER + Space", run(ROFI))
@@ -145,3 +148,23 @@ bind("SUPER + SHIFT + R", run(RICE .. "/scripts/rice-switch burner"))
 bind("CTRL + SUPER + ALT + R", run(RICE .. "/scripts/rice-waybar restart"))
 bind("CTRL + SUPER + SHIFT + R", run(RICE .. "/scripts/rice-switch main"))
 bind("SUPER + SHIFT + Q", run(RICE .. "/scripts/rice-kill"))
+
+-- Aufnahme, Emoji, Tastenkürzel, Monitore --------------------------------
+bind("CTRL + ALT + R", run(SCRIPTS .. "/rice-record"))
+bind("SUPER + ALT + R", run(SCRIPTS .. "/rice-record --sound"))
+bind("SUPER + SHIFT + ALT + R", run(SCRIPTS .. "/rice-record --region --sound"))
+bind("SUPER + Period", run(SCRIPTS .. "/rice-emoji"))
+bind("SUPER + K", run(SCRIPTS .. "/rice-keybinds"))
+bind("SUPER + ALT + M", run(SCRIPTS .. "/rice-monitors next"))
+
+-- Übersicht für `rice-keybinds` schreiben (Verzeichnis existiert im Betrieb).
+pcall(function()
+	local fh = io.open(STATE .. "/keybinds.tsv", "w")
+	if not fh then
+		return
+	end
+	for i = 1, #recorded do
+		fh:write(recorded[i], "\n")
+	end
+	fh:close()
+end)

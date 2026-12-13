@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Keybind-Übersicht: zeigt alle Belegungen der Burner-Rice durchsuchbar in rofi.
+#
+# Die Befehle stehen in $STATE/keybinds.tsv – die schreibt keybinds.lua beim
+# Anwenden, weil `hyprctl binds` bei Lua-Binds den Befehl nicht mehr mitliefert.
+# Fenster- und Workspace-Aktionen kommen aus einer festen Liste.
+#
+#   rice-keybinds            Übersicht öffnen
+#   rice-keybinds --plain    nur auf stdout ausgeben
+
+set -uo pipefail
+
+RICE_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/burner-rice"
+TSV="$STATE/keybinds.tsv"
+
+shorten() {
+	local s=${1//$HOME/\~}
+	s=${s//\~\/.local\/share\/burner-rice\//}
+	s=${s//$RICE_DIR\//}
+	case $s in
+		rofi\ -show\ drun*) s="rofi (Launcher)" ;;
+		rofi\ -dmenu*Zwischenablage*) s="rofi (Zwischenablage)" ;;
+		rofi\ -dmenu*) s="rofi (Auswahl)" ;;
+	esac
+	printf '%s' "$(printf '%s' "$s" | cut -c1-56)"
+}
+
+exec_binds() {
+	[ -s "$TSV" ] || return 0
+	while IFS=$'\t' read -r keys cmd; do
+		printf '%-32s %s\n' "$keys" "$(shorten "$cmd")"
+	done <"$TSV"
+}
+
+static_binds() {
+	cat <<'EOF'
+SUPER + C                        Fenster schließen
+SUPER + F                        Vollbild
+SUPER + ALT + F                  Maximieren
+SUPER + ALT + Space              Schweben umschalten
+SUPER + SHIFT + P                Anheften
+CTRL + SUPER + Backslash         Fenster zentrieren
+SUPER + Comma                    Gruppe bilden/auflösen
+SUPER + U                        Aus der Gruppe lösen
+ALT + Tab / SHIFT + ALT + Tab    Fenster durchschalten
+SUPER + Maus: ziehen             Fenster verschieben
+SUPER + Maus: rechts ziehen      Größe ändern
+SUPER + Pfeile                   Fokus
+SUPER + SHIFT + Pfeile           Fenster verschieben
+CTRL + SUPER + Pfeile            Monitor wechseln
+SUPER + Mausrad                  Workspace wechseln
+SUPER + 1 … 0                    Workspace
+SUPER + SHIFT + 1 … 0            Fenster auf Workspace
+SUPER + ALT + 1 … 5              Fenster auf Workspace (Gruppe)
+SUPER + ALT + S                  Ins Scratchpad verschieben
+EOF
+}
+
+list_all() {
+	exec_binds
+	static_binds
+}
+
+if [ "${1:-}" = "--plain" ]; then
+	list_all
+	exit 0
+fi
+
+list_all | rofi -dmenu -i -p "Tastenkürzel" -no-custom \
+	-config "$RICE_DIR/config/rofi/config.rasi" >/dev/null || true

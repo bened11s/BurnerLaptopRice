@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Monitor-Profile für die Burner-Rice.
+#
+#   rice-monitors list            gespeicherte Profile
+#   rice-monitors save <Name>     aktuelle Anordnung speichern
+#   rice-monitors apply <Name>    Profil anwenden
+#   rice-monitors next            nächstes Profil durchschalten
+#   rice-monitors delete <Name>   Profil löschen
+#
+# Profile liegen in $STATE/monitor-profiles.json (nicht im Repo: Anschlüsse
+# und Auflösungen sind je Rechner verschieden). Ein Profil wird nur
+# angewendet, wenn der gerade fokussierte Monitor darin vorkommt – sonst
+# bliebe der Bildschirm schwarz.
+
+set -uo pipefail
+
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/burner-rice"
+PROFILES="$STATE/monitor-profiles.json"
+IDX="$STATE/monitor-profile.idx"
+mkdir -p "$STATE"
+[ -s "$PROFILES" ] || echo '{}' >"$PROFILES"
+
+die() { echo "rice-monitors: $*" >&2; exit 1; }
+
+current_focus() {
+	hyprctl -j monitors | jq -r '[.[] | select(.focused)][0].name // empty'
+}
+
+cmd_list() {
+	jq -r 'if length == 0 then "keine Profile gespeichert" else
+		to_entries[] | "  " + .key + "  (" + (.value | length | tostring) + " Anschlüsse)" end' "$PROFILES"
+}
+
+cmd_save() {
+	local name=${1:-} tmp
+	[ -n "$name" ] || die "Name fehlt: rice-monitors save <Name>"
+	tmp=$(mktemp)
+	hyprctl -j monitors all | jq --arg n "$name" \
+		'[.[] | {name: .name, mode: (.width|tostring) + "x" + (.height|tostring) + "@" + ((.refreshRate*100|round)/100|tostring),
+		  x: .x, y: .y, scale: .scale, transform: .transform, disabled: (.disabled // false)}]' >"$tmp"
+	jq --arg n "$name" --slurpfile list "$tmp" '.[$n] = $list[0]' "$PROFILES" >"$tmp.new" && mv "$tmp.new" "$PROFILES"
+	rm -f "$tmp"
+	echo "Profil gespeichert: $name"
+}
+
+cmd_apply() {
+	local name=${1:-} json focus
+	[ -n "$name" ] || die "Name fehlt: rice-monitors apply <Name>"
+	json=$(jq -c --arg n "$name" '.[$n] // empty' "$PROFILES")
+	[ -n "$json" ] || die "Profil '$name' gibt es nicht"
+	focus=$(current_focus)
+	jq -e --arg f "$focus" 'any(.[]; .name == $f and (.disabled | not))' <<<"$json" >/dev/null ||
+		die "Profil '$name' würde den aktiven Monitor '$focus' abschalten – abgebrochen."
+
+	local code=""
+	while IFS=$'\t' read -r mon mode x y scale transform; do
+		code+="hl.monitor({output=\"$mon\", mode=\"$mode\", position=\"${x}x${y}\", scale=$scale, transform=$transform}); "
+	done < <(jq -r '.[] | select(.disabled | not) | [.name, .mode, .x, .y, .scale, .transform] | @tsv' <<<"$json")
+
+	local log
+	log=$(hyprctl eval "$code" 2>&1 | grep -v '^ok$' || true)
+	[ -n "$log" ] && printf '%s\n' "$log" >&2
+	notify-send -a "Monitore" -i video-display "Profil: $name" 2>/dev/null || true
+	echo "Profil aktiv: $name"
+}
+
+cmd_next() {
+	local names idx next
+	mapfile -t names < <(jq -r 'keys[]' "$PROFILES")
+	[ ${#names[@]} -gt 0 ] || die "keine Profile gespeichert (erst: rice-monitors save <Name>)"
+	idx=$(cat "$IDX" 2>/dev/null || echo -1)
+	idx=$(((idx + 1) % ${#names[@]}))
+	echo "$idx" >"$IDX"
+	cmd_apply "${names[$idx]}"
+}
+
+cmd_delete() {
+	local name=${1:-} tmp
+	[ -n "$name" ] || die "Name fehlt: rice-monitors delete <Name>"
+	tmp=$(mktemp)
+	jq --arg n "$name" 'del(.[$n])' "$PROFILES" >"$tmp" && mv "$tmp" "$PROFILES"
+	echo "Profil gelöscht: $name"
+}
+
+case "${1:-}" in
+	list) cmd_list ;;
+	save) shift; cmd_save "$@" ;;
+	apply) shift; cmd_apply "$@" ;;
+	next) cmd_next ;;
+	delete) shift; cmd_delete "$@" ;;
+	*) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

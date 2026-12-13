@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Emoji-Picker für die Burner-Rice.
+#
+# Die Liste wird einmalig aus der Unicode-Datenbank von Python erzeugt
+# (kein Netz, keine Zusatzpakete) und in $STATE/emoji.txt zwischengespeichert.
+# Auswahl landet in der Zwischenablage.
+#
+#   rice-emoji            Picker öffnen
+#   rice-emoji --refresh  Liste neu erzeugen
+
+set -uo pipefail
+
+RICE_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/burner-rice"
+CACHE="$STATE/emoji.txt"
+mkdir -p "$STATE"
+
+build_cache() {
+	python3 - "$CACHE" <<'PY'
+import sys, unicodedata
+out = []
+ranges = [(0x1F300, 0x1FAFF), (0x2600, 0x27BF), (0x2190, 0x21FF),
+          (0x2B00, 0x2BFF), (0x1F000, 0x1F0FF)]
+for lo, hi in ranges:
+    for cp in range(lo, hi + 1):
+        ch = chr(cp)
+        try:
+            name = unicodedata.name(ch)
+        except ValueError:
+            continue
+        out.append(f"{ch}\t{name.lower()}")
+with open(sys.argv[1], "w", encoding="utf-8") as fh:
+    fh.write("\n".join(out) + "\n")
+PY
+}
+
+[ "${1:-}" = "--refresh" ] && rm -f "$CACHE"
+[ -s "$CACHE" ] || build_cache
+
+choice=$(rofi -dmenu -i -p "Emoji" -no-custom \
+	-config "$RICE_DIR/config/rofi/config.rasi" <"$CACHE") || exit 0
+[ -z "$choice" ] && exit 0
+
+emoji=${choice%%$'\t'*}
+printf '%s' "$emoji" | wl-copy
+notify-send -a "Emoji" -i face-smile "$emoji kopiert" 2>/dev/null || true

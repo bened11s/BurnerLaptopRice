@@ -1,0 +1,251 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  rice-wifi – WLAN-Menü (rofi, NetworkManager)
+#
+#  Gleiches Theme wie Launcher, Power- und Bluetooth-Menü
+#  (config/rofi/config.rasi). Zeigt das aktuelle Netz und alle sichtbaren
+#  WLANs, verbindet/trennt, fragt bei Bedarf nach dem Passwort, kann sich
+#  mit versteckten Netzen verbinden und das WLAN-Funkmodul an/aus schalten.
+#
+#    rice-wifi          Menü öffnen
+# ===========================================================================
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+CONFIG="$RICE_DIR/config/rofi/config.rasi"
+
+# nmcli-Ausgaben sind uebersetzt (aktive Verbindung: "ja"/"yes").
+# Fuer das Parsen immer mit LC_ALL=C arbeiten.
+nm() {
+	LC_ALL=C nmcli "$@"
+}
+
+notify() {
+	notify-send -a "WLAN" -i network-wireless "$@" 2>/dev/null || true
+}
+
+WIFI_DEV=$(nm -t -e no -f DEVICE,TYPE device status 2>/dev/null |
+	awk -F: '$2 == "wifi" { print $1; exit }')
+
+# ---------------------------------------------------------------------------
+# NetworkManager-Helfer
+# ---------------------------------------------------------------------------
+radio_on() {
+	[ "$(nm radio wifi 2>/dev/null)" = "enabled" ]
+}
+
+# ssid_sec <ssid>  ->  Sicherheit des besten passenden APs (leer = offen)
+ssid_sec() {
+	nm -t -e no -f SECURITY,SSID device wifi list 2>/dev/null |
+		awk -F: -v want="$1" '
+			{ sec = $1; ssid = $2; for (i = 3; i <= NF; i++) ssid = ssid ":" $i;
+			  if (ssid == want && sec != "") { print sec; exit } }'
+}
+
+# list_networks  ->  rank \t signal \t security \t ssid
+# rank 0 = verbunden. Doppelte SSIDs werden zusammengefasst (aktiver AP
+# bevorzugt, sonst der staerkste).
+list_networks() {
+	nm -t -e no -f IN-USE,SIGNAL,SECURITY,SSID device wifi list --rescan auto 2>/dev/null |
+		awk -F: '
+			{ conn = $1; gsub(/[[:space:]]/, "", conn); sig = $2 + 0; sec = $3; ssid = $4;
+			  for (i = 5; i <= NF; i++) ssid = ssid ":" $i;
+			  if (ssid == "") next;
+			  if (!(ssid in best) || (conn == "*" && act[ssid] != "*") ||
+			      (act[ssid] != "*" && sig > best[ssid])) {
+				best[ssid] = sig; secs[ssid] = sec; act[ssid] = (conn == "*" ? "*" : "-")
+			  } }
+			END {
+				for (s in best) printf "%d\t%d\t%s\t%s\n",
+					(act[s] == "*" ? 0 : 1), best[s], secs[s], s
+			}' |
+		LC_ALL=C sort -t$'\t' -k1,1n -k2,2nr
+}
+
+current_ssid() {
+	nm -t -e no -f ACTIVE,SSID device wifi 2>/dev/null |
+		awk -F: '$1 == "yes" { ssid = $2; for (i = 3; i <= NF; i++) ssid = ssid ":" $i; print ssid; exit }'
+}
+
+try_connect() { # try_connect <ssid> [passwort]
+	local ssid=$1 pw=${2:-}
+	if [ -n "$pw" ]; then
+		nm --wait 30 device wifi connect "$ssid" password "$pw" 2>&1
+	else
+		nm --wait 30 device wifi connect "$ssid" 2>&1
+	fi
+}
+
+activate_ok() {
+	grep -qi 'successfully activated' <<<"$1"
+}
+
+err_line() {
+	sed -n '1{s/^Error: //;p}' <<<"$1"
+}
+
+wifi_on() {
+	nm radio wifi on >/dev/null 2>&1
+	sleep 1
+	if ! radio_on; then
+		notify "WLAN bleibt aus" "Adapter evtl. per rfkill blockiert – 'rfkill unblock wlan' prüfen."
+	fi
+}
+
+wifi_off() {
+	nm radio wifi off >/dev/null 2>&1
+}
+
+connect_ssid() {
+	local ssid=$1 pw out sec
+	notify "Verbinde …" "$ssid"
+
+	# Erst ohne Passwort versuchen: nutzt gespeicherte Zugangsdaten.
+	if out=$(try_connect "$ssid") && activate_ok "$out"; then
+		notify "Verbunden" "$ssid"
+		return 0
+	fi
+
+	sec=$(ssid_sec "$ssid")
+	if [ -n "$sec" ] && [ "$sec" != "--" ]; then
+		pw=$(ask_password "$ssid") || return 0
+	fi
+
+	if [ -n "${pw:-}" ]; then
+		out=$(try_connect "$ssid" "$pw")
+	else
+		out=$(try_connect "$ssid")
+	fi
+	if activate_ok "$out"; then
+		notify "Verbunden" "$ssid"
+	else
+		notify "Verbindung fehlgeschlagen" "$ssid: $(err_line "$out")"
+	fi
+}
+
+disconnect_wifi() {
+	local ssid
+	ssid=$(current_ssid)
+	nm device disconnect "$WIFI_DEV" >/dev/null 2>&1
+	notify "Getrennt" "${ssid:-WLAN}"
+	sleep 0.5
+}
+
+manual_connect() {
+	local ssid pw out
+	ssid=$(printf '\n' | rofi -dmenu -i -p "Netzwerkname (SSID)" -config "$CONFIG" 2>/dev/null)
+	[ -n "$ssid" ] || return 0
+	pw=$(ask_password "$ssid" "leer lassen für offenes Netz") || return 0
+
+	out=$(try_connect "$ssid" "$pw")
+	if activate_ok "$out"; then
+		notify "Verbunden" "$ssid"
+	else
+		notify "Verbindung fehlgeschlagen" "$ssid: $(err_line "$out")"
+	fi
+}
+
+# ---------------------------------------------------------------------------
+# rofi
+# ---------------------------------------------------------------------------
+ask_password() { # ask_password <ssid> [hinweis]
+	local ssid=$1 hint=${2:-} pw
+	notify "Passwort nötig" "WLAN „$ssid“ ${hint}"
+	pw=$(rofi -dmenu -password -p "Passwort" -config "$CONFIG" 2>/dev/null </dev/null) || return 1
+	printf '%s' "$pw"
+}
+
+# pick <prompt> <text>\t<action>\t<icon> ...  ->  gibt die Action aus
+pick() {
+	local prompt=$1
+	shift
+	local lines=() actions=() item text action icon sel
+
+	for item in "$@"; do
+		IFS=$'\t' read -r text action icon <<<"$item"
+		lines+=("$text\0icon\x1f$icon")
+		actions+=("$action")
+	done
+	[ ${#lines[@]} -gt 0 ] || return 1
+
+	sel=$(printf '%b\n' "${lines[@]}" |
+		rofi -dmenu -i -p "$prompt" -config "$CONFIG" -format i -no-custom -show-icons 2>/dev/null)
+	[ -n "$sel" ] || return 1
+	printf '%s' "${actions[$sel]}"
+}
+
+# ---------------------------------------------------------------------------
+# Menü
+# ---------------------------------------------------------------------------
+menu_main() {
+	local items=() inuse sig sec ssid lock
+
+	if ! radio_on; then
+		pick "WLAN" "  WLAN einschalten"$'\t'"power:on"$'\t'"knemo-wireless-offline"
+		return
+	fi
+
+	while IFS=$'\t' read -r inuse sig sec ssid; do
+		[ -n "$ssid" ] || continue
+		lock=""
+		[ -n "$sec" ] && [ "$sec" != "--" ] && lock="󰌾 "
+		if [ "$inuse" = "0" ]; then
+			items+=("  ● $ssid  ($sig%)"$'\t'"disconnect:$ssid"$'\t'"network-wireless")
+		else
+			items+=("  ○ $lock$ssid  ($sig%)"$'\t'"connect:$ssid"$'\t'"notification-network-wireless")
+		fi
+	done < <(list_networks)
+
+	[ ${#items[@]} -gt 0 ] || items+=("  (keine Netzwerke gefunden)"$'\t'"rescan"$'\t'"view-refresh")
+
+	items+=("  Anderes Netzwerk …"$'\t'"manual"$'\t'"network-wireless")
+	items+=("  Neu suchen …"$'\t'"rescan"$'\t'"view-refresh")
+	items+=("  WLAN ausschalten"$'\t'"power:off"$'\t'"knemo-wireless-offline")
+
+	pick "WLAN" "${items[@]}"
+}
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+main() {
+	if ! command -v nmcli >/dev/null 2>&1; then
+		notify "NetworkManager fehlt" "nmcli ist nicht installiert."
+		exit 1
+	fi
+	if [ -z "$WIFI_DEV" ]; then
+		notify "Kein WLAN-Adapter" "Es wurde kein WLAN-Gerät gefunden."
+		exit 1
+	fi
+
+	local action
+	while :; do
+		action=$(menu_main) || exit 0
+		case "$action" in
+		power:on)
+			wifi_on
+			;;
+		power:off)
+			wifi_off
+			;;
+		rescan)
+			nm device wifi rescan >/dev/null 2>&1
+			sleep 2
+			;;
+		manual)
+			manual_connect
+			;;
+		connect:*)
+			connect_ssid "${action#connect:}"
+			sleep 1
+			;;
+		disconnect:*)
+			disconnect_wifi
+			;;
+		esac
+	done
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+	main
+fi

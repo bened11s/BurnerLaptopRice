@@ -55,7 +55,8 @@
         "tooltip-format-wifi": "{essid} · {signalStrength}%",
         "tooltip-format-ethernet": "{ifname} · {ipaddr}",
         "tooltip-format-disconnected": "Nicht verbunden",
-        "max-length": 24
+        "max-length": 24,
+        "on-click": "~/.local/share/burner-rice/scripts/rice-wifi"
     },
 
     "bluetooth": {

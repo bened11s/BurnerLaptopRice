@@ -27,6 +27,10 @@ Hyprland 0.57+**.
 | **Idle** | hypridle unter systemd (`burner-idle`), sperren nach 10 min, DPMS aus nach 15 min |
 | **GTK** | GTK-3/4-Apps bekommen die Wallpaper-Farben (Import wird beim Rückwechsel entfernt) |
 | **Clipboard** | cliphist + rofi (`SUPER + V`), Verlauf bleibt über Rice-Wechsel hinweg |
+| **Aufnahme** | gpu-screen-recorder: ganze Fläche oder Bereich mit slurp, Ton optional (`SUPER + ALT + R`) |
+| **Emoji** | Picker aus der Unicode-Datenbank (`SUPER + Period`), Auswahl in der Zwischenablage |
+| **Tastenkürzel** | durchsuchbare Übersicht der aktiven Binds (`SUPER + K`) |
+| **Monitore** | Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
 
 ## Installation
 
@@ -135,6 +139,12 @@ rofi/swaync/hyprlock das Gegenstück.
 | `SUPER + SHIFT + W` | zufälliges Wallpaper |
 | `SUPER + ALT + W` | Wallhaven-Suche |
 | `CTRL + SUPER + SHIFT + T` | Farben neu aus dem Wallpaper |
+| `CTRL + ALT + R` | Aufnahme an/aus |
+| `SUPER + ALT + R` | Aufnahme mit Ton |
+| `SUPER + SHIFT + ALT + R` | Aufnahme eines Bereichs mit Ton |
+| `SUPER + Period` | Emoji-Picker |
+| `SUPER + K` | Tastenkürzel-Übersicht |
+| `SUPER + ALT + M` | nächstes Monitor-Profil |
 | `SUPER + SHIFT + R` | Burner-Rice laden |
 | `CTRL + SUPER + ALT + R` | waybar neu starten |
 | `CTRL + SUPER + SHIFT + R` | zurück zur Hyprland-Rice |
