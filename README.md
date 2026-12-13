@@ -4,7 +4,9 @@ Minimalistische, wallpaper-getriebene Hyprland-Rice für meinen HP Pavilion –
 nachgebaut nach dem Setup aus **„arch linux + hyprland rice setup"** von
 [Bintang M](https://www.youtube.com/watch?v=NrRVr-kysko) (Dotfiles: `binnewbs/arch-hyprland`).
 
-![Waybar](docs/bar.png)
+| Sperrbildschirm | Leiste |
+|---|---|
+| ![Hyprlock](docs/lock.jpg) | ![Waybar](docs/bar.png) |
 
 Statt Wayland-Config-Dateien (`.conf`) läuft alles über die **Lua-Config von
 Hyprland 0.57+**.
