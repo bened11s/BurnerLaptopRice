@@ -36,8 +36,12 @@
   Ein Profil wird nur angewendet, wenn der fokussierte Monitor darin
   vorkommt; sonst Abbruch statt schwarzem Bildschirm.
 - Doku/README aktualisiert.
+- Tray: `network-manager-applet` + `blueman` installiert; `rice-switch`
+  startet `nm-applet --indicator` und `blueman-applet` mit, stoppt sie beim
+  Rückwechsel. Tray sitzt jetzt in der rechten Pille (links war kein Platz).
 
 ## Nächste Schritte
 
-- Tray-Apps: `network-manager-applet` und `blueman` installieren, dann füllt
-  sich der Tray (aktuell nur bei laufenden Apps belegt).
+- (offen) Multi-Monitor-Platzhalter nach `clear_crashed_lockscreen()`.
+- (offen) `rice-emoji`, `rice-keybinds`, Aufnahme und Monitor-Profile im
+  Alltag antesten.

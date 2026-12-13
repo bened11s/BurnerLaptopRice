@@ -60,6 +60,14 @@ start_burner_apps() {
 		)
 	fi
 
+	# Tray-Symbole fuer WLAN und Bluetooth
+	if ! pgrep -x nm-applet >/dev/null; then
+		nohup nm-applet --indicator >"$STATE/nm-applet.log" 2>&1 &
+	fi
+	if ! pgrep -x blueman-applet >/dev/null; then
+		nohup blueman-applet >"$STATE/blueman.log" 2>&1 &
+	fi
+
 	# Idle-Daemon unter systemd, damit ein Absturz automatisch neu startet
 	if ! systemctl --user is-active --quiet burner-idle.service 2>/dev/null; then
 		systemd-run --user --unit=burner-idle --collect --quiet \
@@ -92,6 +100,8 @@ start_burner_apps() {
 stop_burner_apps() {
 	pkill -x waybar 2>/dev/null
 	pkill -x swaync 2>/dev/null
+	pkill -x nm-applet 2>/dev/null
+	pkill -x blueman-applet 2>/dev/null
 	systemctl --user stop burner-idle.service >/dev/null 2>&1
 	systemctl --user stop burner-lockguard.service >/dev/null 2>&1
 	pkill -fx ".*/rice-lockguard" 2>/dev/null

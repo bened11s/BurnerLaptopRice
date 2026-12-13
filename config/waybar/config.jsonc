@@ -12,9 +12,11 @@
     "margin-left": 8,
     "margin-right": 8,
 
-    "modules-left": ["clock", "custom/sep", "mpris", "custom/sep", "hyprland/language", "custom/sep", "tray"],
+    "modules-left": ["clock", "custom/sep", "mpris", "custom/sep", "hyprland/language"],
     "modules-center": ["hyprland/workspaces#kanji"],
     "modules-right": [
+        "tray",
+        "custom/sep",
         "network",
         "bluetooth",
         "custom/swaync",
