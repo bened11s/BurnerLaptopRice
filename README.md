@@ -21,6 +21,7 @@ Hyprland 0.57+**.
 | **Bar** | waybar, drei Pillen oben, Workspaces als Kanji |
 | **Launcher** | rofi (drun + Fenster + Befehle), 1000 px, Wallpaper im Vorschaufenster |
 | **Bluetooth** | rofi-Menü (`SUPER + B`): verbinden, trennen, koppeln, entfernen |
+| **WLAN** | rofi-Menü (`SUPER + ALT + N`): verbinden, trennen, Passwort, versteckte Netze |
 | **Benachrichtigungen** | swaync |
 | **Lockscreen** | hyprlock mit getrennter Stunden-/Minuten-Uhr (Adwaita Sans 112) |
 | **Terminal** | kitty, Farben aus dem Wallpaper |
@@ -39,12 +40,13 @@ Hyprland 0.57+**.
 ```
 
 Kopiert nach `~/.local/share/burner-rice`, legt die Befehle `rice-switch`,
-`rice-wall`, `rice-power`, `rice-kill`, `rice-waybar` und `rice-bluetooth` in
-`~/.local/bin` ab.
+`rice-wall`, `rice-power`, `rice-kill`, `rice-waybar`, `rice-bluetooth` und
+`rice-wifi` in `~/.local/bin` ab.
 **Es wird nichts in `~/.config` überschrieben.**
 
 Benötigt: `waybar swaync matugen awww rofi kitty hyprlock hypridle grim slurp
-wl-clipboard jq curl brightnessctl playerctl pavucontrol bluez-utils`
+wl-clipboard jq curl brightnessctl playerctl pavucontrol bluez-utils
+networkmanager`
 (install.sh prüft das).
 
 ## Umschalten
@@ -98,6 +100,7 @@ rofi/swaync/hyprlock das Gegenstück.
 | `SUPER + E` | Dateimanager (dolphin) |
 | `CTRL + ALT + V` | Audio-Einstellungen |
 | `SUPER + B` | Bluetooth-Menü |
+| `SUPER + ALT + N` | WLAN-Menü |
 | `SUPER + Space` | App-Starter (rofi) |
 | `SUPER + A` / `SUPER + N` | Benachrichtigungen / Steuerung |
 | `SUPER + I` | Systemmonitor (btop) |
@@ -166,7 +169,7 @@ config/
   swaync/      config.json, style.css, themes/
   matugen/     config + Templates für alle Farbdateien
 scripts/       rice-switch, rice-wall, rice-power, rice-kill, rice-waybar,
-               rice-bluetooth, rice-toggle, rice-lockguard, rice-unlock
+               rice-bluetooth, rice-wifi, rice-toggle, rice-lockguard, rice-unlock
 wallpapers/    default.jpg
 ```
 
@@ -196,9 +199,10 @@ Der Passwortschritt ist damit erzwungen – ohne Anmeldung bleibt die Session zu
 * Keybinds: `config/hypr/keybinds.lua` – `bind()` räumt die alte Belegung
   derselben Tastenkombination automatisch weg.
 * Idle-Zeiten: `config/hypr/hypridle.conf` (Sperre, DPMS, Bildschirmhelligkeit).
-* Tray: waybar zeigt nur laufende Tray-Apps. Für Netzwerk/Bluetooth-Symbole
-  `network-manager-applet` und `blueman` installieren und im Burner-Modus
-  starten (`nm-applet &`, `blueman-applet &`).
+* Tray: waybar zeigt nur laufende Tray-Apps. Netzwerk und Bluetooth haben
+  eigene rofi-Menüs (`SUPER + ALT + N`, `SUPER + B`); für zusätzliche
+  Tray-Symbole `network-manager-applet` bzw. `blueman` installieren und im
+  Burner-Modus starten (`nm-applet &`, `blueman-applet &`).
 
 ## Herkunft
 

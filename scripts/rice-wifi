@@ -14,6 +14,14 @@ set -uo pipefail
 RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 CONFIG="$RICE_DIR/config/rofi/config.rasi"
 
+# Kompaktes Eingabefenster (nur Eingabezeile statt Wallpaper + leerer Liste).
+PROMPT_THEME=(
+	-theme-str 'window { width: 520px; }'
+	-theme-str 'mainbox { children: [ "listbox" ]; }'
+	-theme-str 'listbox { children: [ "inputbar", "listview" ]; }'
+	-theme-str 'listview { lines: 1; }'
+)
+
 # nmcli-Ausgaben sind uebersetzt (aktive Verbindung: "ja"/"yes").
 # Fuer das Parsen immer mit LC_ALL=C arbeiten.
 nm() {
@@ -36,7 +44,7 @@ radio_on() {
 
 # ssid_sec <ssid>  ->  Sicherheit des besten passenden APs (leer = offen)
 ssid_sec() {
-	nm -t -e no -f SECURITY,SSID device wifi list 2>/dev/null |
+	nm -t -e no -f SECURITY,SSID device wifi list --rescan no 2>/dev/null |
 		awk -F: -v want="$1" '
 			{ sec = $1; ssid = $2; for (i = 3; i <= NF; i++) ssid = ssid ":" $i;
 			  if (ssid == want && sec != "") { print sec; exit } }'
@@ -46,7 +54,7 @@ ssid_sec() {
 # rank 0 = verbunden. Doppelte SSIDs werden zusammengefasst (aktiver AP
 # bevorzugt, sonst der staerkste).
 list_networks() {
-	nm -t -e no -f IN-USE,SIGNAL,SECURITY,SSID device wifi list --rescan auto 2>/dev/null |
+	nm -t -e no -f IN-USE,SIGNAL,SECURITY,SSID device wifi list --rescan no 2>/dev/null |
 		awk -F: '
 			{ conn = $1; gsub(/[[:space:]]/, "", conn); sig = $2 + 0; sec = $3; ssid = $4;
 			  for (i = 5; i <= NF; i++) ssid = ssid ":" $i;
@@ -89,7 +97,9 @@ wifi_on() {
 	sleep 1
 	if ! radio_on; then
 		notify "WLAN bleibt aus" "Adapter evtl. per rfkill blockiert – 'rfkill unblock wlan' prüfen."
+		return
 	fi
+	nm device wifi list --rescan yes >/dev/null 2>&1
 }
 
 wifi_off() {
@@ -133,7 +143,8 @@ disconnect_wifi() {
 
 manual_connect() {
 	local ssid pw out
-	ssid=$(printf '\n' | rofi -dmenu -i -p "Netzwerkname (SSID)" -config "$CONFIG" 2>/dev/null)
+	ssid=$(rofi -dmenu -i -p "Netzwerkname (SSID)" -config "$CONFIG" \
+		"${PROMPT_THEME[@]}" -theme-str 'entry { placeholder: "Netzwerkname (SSID)"; }' 2>/dev/null </dev/null)
 	[ -n "$ssid" ] || return 0
 	pw=$(ask_password "$ssid" "leer lassen für offenes Netz") || return 0
 
@@ -151,7 +162,8 @@ manual_connect() {
 ask_password() { # ask_password <ssid> [hinweis]
 	local ssid=$1 hint=${2:-} pw
 	notify "Passwort nötig" "WLAN „$ssid“ ${hint}"
-	pw=$(rofi -dmenu -password -p "Passwort" -config "$CONFIG" 2>/dev/null </dev/null) || return 1
+	pw=$(rofi -dmenu -password -p "Passwort" -config "$CONFIG" "${PROMPT_THEME[@]}" \
+		-theme-str 'entry { placeholder: "WLAN-Passwort"; }' 2>/dev/null </dev/null) || return 1
 	printf '%s' "$pw"
 }
 
@@ -169,7 +181,8 @@ pick() {
 	[ ${#lines[@]} -gt 0 ] || return 1
 
 	sel=$(printf '%b\n' "${lines[@]}" |
-		rofi -dmenu -i -p "$prompt" -config "$CONFIG" -format i -no-custom -show-icons 2>/dev/null)
+		rofi -dmenu -i -p "$prompt" -config "$CONFIG" -format i -no-custom -show-icons \
+			-theme-str 'listview { lines: 10; }' 2>/dev/null)
 	[ -n "$sel" ] || return 1
 	printf '%s' "${actions[$sel]}"
 }
@@ -229,8 +242,7 @@ main() {
 			wifi_off
 			;;
 		rescan)
-			nm device wifi rescan >/dev/null 2>&1
-			sleep 2
+			nm device wifi list --rescan yes >/dev/null 2>&1
 			;;
 		manual)
 			manual_connect

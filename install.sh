@@ -4,8 +4,9 @@
 #
 #  Kopiert die Rice nach ~/.local/share/burner-rice und legt die Befehle
 #  rice-switch / rice-wall / rice-power / rice-kill / rice-waybar /
-#  rice-bluetooth in ~/.local/bin ab. Es werden KEINE Dateien in ~/.config veraendert –
-#  die Rice wird per `rice-switch burner` in die laufende Session geladen.
+#  rice-bluetooth / rice-wifi in ~/.local/bin ab. Es werden KEINE Dateien in
+#  ~/.config veraendert – die Rice wird per `rice-switch burner` in die
+#  laufende Session geladen.
 # ===========================================================================
 set -euo pipefail
 
@@ -16,7 +17,7 @@ STATE="$HOME/.local/state/burner-rice"
 
 DEPS=(hyprland waybar swaync matugen awww rofi kitty hyprlock hypridle grim slurp
 	wl-clipboard cliphist swappy imagemagick hyprpicker jq curl brightnessctl
-	playerctl pavucontrol bluez-utils)
+	playerctl pavucontrol bluez-utils networkmanager)
 
 die() {
 	echo "Fehler: $*" >&2
@@ -35,7 +36,7 @@ if [ "${1:-}" = "--uninstall" ]; then
 	pkill -x hypridle 2>/dev/null || true
 	pkill -x awww-daemon 2>/dev/null || true
 	rm -rf "$DEST"
-	for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-unlock rice-bluetooth rice-record rice-emoji rice-keybinds rice-monitors; do
+	for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors; do
 		[ -L "$BIN/$f" ] && rm -f "$BIN/$f"
 	done
 
@@ -76,7 +77,7 @@ fi
 
 echo "==> Skripte ausfuehrbar machen"
 chmod +x "$DEST"/scripts/* "$DEST"/config/hypr/scripts/*.sh
-for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-unlock rice-bluetooth rice-record rice-emoji rice-keybinds rice-monitors; do
+for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors; do
 	ln -sfn "$DEST/scripts/$f" "$BIN/$f"
 done
 
@@ -93,5 +94,6 @@ echo "  rice-switch main     – zurueck zur Hyprland-Rice"
 echo "  rice-switch status   – was laeuft?"
 echo "  rice-wall            – Wallpaper + Farben wechseln"
 echo "  rice-bluetooth       – Bluetooth-Geraete verbinden/koppeln"
+echo "  rice-wifi            – WLAN verbinden/trennen"
 echo
 echo "Beim Start/Login ist immer die Hyprland-Rice aktiv."
