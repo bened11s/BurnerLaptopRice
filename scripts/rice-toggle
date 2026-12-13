@@ -27,4 +27,18 @@ if [ "$running" -eq 0 ] && [ -n "$cmd" ]; then
 	done
 fi
 
+if [ -n "$class" ]; then
+	addr=$(hyprctl clients -j | jq -r --arg c "$class" \
+		'.[] | select(((.class // "") | ascii_downcase) == ($c | ascii_downcase)) | .address' | head -n1)
+	if [ -n "${addr:-}" ]; then
+		wsname=$(hyprctl clients -j | jq -r --arg a "$addr" \
+			'.[] | select(.address == $a) | .workspace.name' | head -n1)
+		# Laeuft die App auf einem normalen Workspace, erst ins Special schieben,
+		# sonst wuerde toggle_special nur einen leeren Workspace zeigen.
+		if [ "$wsname" != "special:$ws" ]; then
+			hyprctl dispatch "hl.dsp.window.move({workspace=\"special:$ws\", window=\"address:$addr\"})" >/dev/null 2>&1 || true
+		fi
+	fi
+fi
+
 hyprctl dispatch "hl.dsp.workspace.toggle_special(\"$ws\")" >/dev/null
