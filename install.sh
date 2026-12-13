@@ -17,7 +17,7 @@ STATE="$HOME/.local/state/burner-rice"
 
 DEPS=(hyprland waybar swaync matugen awww rofi kitty hyprlock hypridle grim slurp
 	wl-clipboard cliphist swappy imagemagick hyprpicker jq curl brightnessctl
-	playerctl pavucontrol bluez-utils networkmanager network-manager-applet blueman)
+	playerctl pavucontrol bluez-utils networkmanager network-manager-applet)
 
 die() {
 	echo "Fehler: $*" >&2

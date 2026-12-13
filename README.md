@@ -198,10 +198,10 @@ Der Passwortschritt ist damit erzwungen – ohne Anmeldung bleibt die Session zu
 * Keybinds: `config/hypr/keybinds.lua` – `bind()` räumt die alte Belegung
   derselben Tastenkombination automatisch weg.
 * Idle-Zeiten: `config/hypr/hypridle.conf` (Sperre, DPMS, Bildschirmhelligkeit).
-* Tray: waybar zeigt laufende Tray-Apps; `nm-applet` und `blueman-applet`
-  startet `rice-switch` im Burner-Modus automatisch mit. Netzwerk und
-  Bluetooth haben zusätzlich eigene rofi-Menüs (`SUPER + ALT + N`,
-  `SUPER + B`).
+* Tray: waybar zeigt laufende Tray-Apps; `nm-applet` startet `rice-switch`
+  im Burner-Modus automatisch mit. Bluetooth hat sein eigenes rofi-Menü
+  (`SUPER + B`) – `blueman-applet` wird bewusst nicht gestartet, damit kein
+  zweites BT-Symbol im Tray steht. WLAN ebenfalls per Menü (`SUPER + ALT + N`).
 
 ## Herkunft
 

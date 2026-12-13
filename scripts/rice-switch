@@ -60,13 +60,11 @@ start_burner_apps() {
 		)
 	fi
 
-	# Tray-Symbole fuer WLAN und Bluetooth
+	# Netzwerk-Tray; Bluetooth laeuft ueber rice-bluetooth (kein zweites Symbol)
 	if ! pgrep -x nm-applet >/dev/null; then
 		nohup nm-applet --indicator >"$STATE/nm-applet.log" 2>&1 &
 	fi
-	if ! pgrep -x blueman-applet >/dev/null; then
-		nohup blueman-applet >"$STATE/blueman.log" 2>&1 &
-	fi
+	pkill -x blueman-applet 2>/dev/null || true
 
 	# Idle-Daemon unter systemd, damit ein Absturz automatisch neu startet
 	if ! systemctl --user is-active --quiet burner-idle.service 2>/dev/null; then

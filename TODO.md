@@ -36,9 +36,10 @@
   Ein Profil wird nur angewendet, wenn der fokussierte Monitor darin
   vorkommt; sonst Abbruch statt schwarzem Bildschirm.
 - Doku/README aktualisiert.
-- Tray: `network-manager-applet` + `blueman` installiert; `rice-switch`
-  startet `nm-applet --indicator` und `blueman-applet` mit, stoppt sie beim
-  Rückwechsel. Tray sitzt jetzt in der rechten Pille (links war kein Platz).
+- Tray: `network-manager-applet` installiert; `rice-switch` startet
+  `nm-applet --indicator` mit und stoppt es beim Rückwechsel. `blueman-applet`
+  wird nicht mehr gestartet (doppeltes BT-Symbol neben dem Waybar-Modul),
+  bei Bedarf fliegt das Paket auch aus den `DEPS`.
 
 ## Nächste Schritte
 
