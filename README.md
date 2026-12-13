@@ -16,7 +16,8 @@ Hyprland 0.57+**.
 | **Hyprland** | `config/hypr/hyprland.lua` + `rules.lua` + `keybinds.lua` |
 | **Farben** | komplett aus dem Wallpaper generiert (matugen, Material You / Dark) |
 | **Wallpaper** | `awww` (früher swww) mit Fade-Transition |
-| **Bar** | waybar, drei Pillen oben, Workspaces als Kanji |
+| **Bar** | waybar, drei Pillen oben, Workspaces als Kanji, CPU-/GPU-/RAM-Anzeige |
+| **System** | CPU- und RAM-Werte von waybar, GPU-Auslastung über `config/waybar/scripts/gpu.sh` (nvidia-smi) |
 | **Launcher** | rofi (drun + Fenster + Befehle), 1000 px, Wallpaper im Vorschaufenster |
 | **Bluetooth** | rofi-Menü (`SUPER + B`): verbinden, trennen, koppeln, entfernen |
 | **WLAN** | rofi-Menü (`SUPER + ALT + N`): verbinden, trennen, Passwort, versteckte Netze |
