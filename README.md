@@ -75,7 +75,7 @@ Das Standard-Wallpaper (`wallpapers/default.jpg`) ist das aus dem Video.
 | `SUPER + D` | rofi Launcher |
 | `SUPER + Q` | Fenster schließen |
 | `SUPER + Space` | schwebend an/aus |
-| `SUPER + F` / `SHIFT + F` | Vollbild |
+| `SUPER + SHIFT + F` | Vollbild |
 | `SUPER + 1…0` | Workspace |
 | `SUPER + SHIFT + 1…0` | Fenster auf Workspace |
 | `SUPER + W` | Wallpaper wählen |
