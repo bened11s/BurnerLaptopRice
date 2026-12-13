@@ -15,7 +15,8 @@ BIN="$HOME/.local/bin"
 STATE="$HOME/.local/state/burner-rice"
 
 DEPS=(hyprland waybar swaync matugen awww rofi kitty hyprlock hypridle grim slurp
-	wl-clipboard jq curl brightnessctl playerctl pavucontrol)
+	wl-clipboard cliphist swappy imagemagick hyprpicker jq curl brightnessctl
+	playerctl pavucontrol)
 
 die() {
 	echo "Fehler: $*" >&2
@@ -23,6 +24,10 @@ die() {
 }
 
 if [ "${1:-}" = "--uninstall" ]; then
+	was_burner="no"
+	pgrep -x waybar >/dev/null 2>&1 && was_burner="yes"
+
+	systemctl --user stop burner-idle.service >/dev/null 2>&1 || true
 	pkill -x waybar 2>/dev/null || true
 	pkill -x swaync 2>/dev/null || true
 	pkill -x hypridle 2>/dev/null || true
@@ -31,8 +36,16 @@ if [ "${1:-}" = "--uninstall" ]; then
 	for f in rice-switch rice-wall rice-power rice-kill rice-waybar; do
 		[ -L "$BIN/$f" ] && rm -f "$BIN/$f"
 	done
+
+	if [ "$was_burner" = "yes" ]; then
+		hyprctl reload >/dev/null 2>&1 || true
+		sleep 0.5
+		shell="$HOME/.config/dynamic-island/scripts/rice-shell"
+		[ -x "$shell" ] && "$shell" start >/dev/null 2>&1 || true
+	fi
+
 	echo "BurnerLaptopRice entfernt. (State bleibt in $STATE)"
-	echo "Falls sie aktiv war: hyprctl reload und die Shell startet wieder."
+	echo "Haupt-Rice ist wieder aktiv."
 	exit 0
 fi
 

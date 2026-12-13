@@ -30,18 +30,23 @@ apply_config() {
 }
 
 start_burner_apps() {
+	local nowall="${1:-}"
+
 	# Haupt-Shell beendet sich, ihr Wallpaper-Layer verschwindet
 	if [ -x "$MAIN_SHELL" ]; then
 		"$MAIN_SHELL" kill >/dev/null 2>&1
 	fi
 
-	# Wallpaper + Farben
-	"$RICE_DIR/scripts/rice-wall" --restore >/dev/null 2>&1
+	# Wallpaper + Farben (nicht beim Reload, das wuerde rice-wall <-> rice-switch loopen)
+	if [ "$nowall" != "nowall" ]; then
+		"$RICE_DIR/scripts/rice-wall" --restore >/dev/null 2>&1
+	fi
 
 	if ! pgrep -x waybar >/dev/null; then
 		nohup waybar -c "$WB/config.jsonc" -s "$WB/style.css" >"$STATE/waybar.log" 2>&1 &
 	fi
 
+	# Benachrichtigungen
 	if ! pgrep -x swaync >/dev/null; then
 		(
 			cd "$RICE_DIR/config/swaync" || exit 0
@@ -49,14 +54,29 @@ start_burner_apps() {
 		)
 	fi
 
-	if ! pgrep -x hypridle >/dev/null; then
-		nohup hypridle -c "$RICE_DIR/config/hypr/hypridle.conf" >"$STATE/hypridle.log" 2>&1 &
+	# Idle-Daemon unter systemd, damit ein Absturz automatisch neu startet
+	if ! systemctl --user is-active --quiet burner-idle.service 2>/dev/null; then
+		systemd-run --user --unit=burner-idle --collect --quiet \
+			--property=Restart=always --property=RestartSec=3 \
+			--setenv=WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" \
+			--setenv=HYPRLAND_INSTANCE_SIGNATURE="${HYPRLAND_INSTANCE_SIGNATURE:-}" \
+			hypridle -c "$RICE_DIR/config/hypr/hypridle.conf" \
+			|| nohup hypridle -c "$RICE_DIR/config/hypr/hypridle.conf" >"$STATE/hypridle.log" 2>&1 &
+	fi
+
+	# Clipboard-Verlauf mitschreiben (laeuft auch nach dem Rueckwechsel weiter)
+	if ! pgrep -f "wl-paste --type text --watch cliphist" >/dev/null; then
+		nohup wl-paste --type text --watch cliphist store >/dev/null 2>&1 &
+	fi
+	if ! pgrep -f "wl-paste --type image --watch cliphist" >/dev/null; then
+		nohup wl-paste --type image --watch cliphist store >/dev/null 2>&1 &
 	fi
 }
 
 stop_burner_apps() {
 	pkill -x waybar 2>/dev/null
 	pkill -x swaync 2>/dev/null
+	systemctl --user stop burner-idle.service >/dev/null 2>&1
 	pkill -x hypridle 2>/dev/null
 	pkill -x awww-daemon 2>/dev/null
 	sleep 0.3
@@ -96,6 +116,9 @@ toggle)
 	;;
 --reload)
 	apply_config
+	if is_burner; then
+		start_burner_apps nowall
+	fi
 	;;
 status)
 	if is_burner; then

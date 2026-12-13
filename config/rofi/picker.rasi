@@ -1,0 +1,28 @@
+/*
+* BurnerLaptopRice · Rofi-Theme fuer Picker (Wallpaper, Clipboard)
+* Baut auf dem normalen Launcher-Theme auf, nur mit grossen Vorschaubildern.
+*/
+@import "config.rasi"
+
+window {
+    width:  1100px;
+    height: 720px;
+}
+
+listview {
+    lines:  6;
+    spacing: 8px;
+}
+
+element {
+    padding: 6px;
+    spacing: 16px;
+}
+
+element-icon {
+    size: 104px;
+}
+
+element-text {
+    vertical-align: 0.5;
+}

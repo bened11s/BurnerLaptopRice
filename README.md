@@ -19,7 +19,8 @@ Hyprland 0.57+**.
 | **Benachrichtigungen** | swaync |
 | **Lockscreen** | hyprlock mit getrennter Stunden-/Minuten-Uhr (Adwaita Sans 112) |
 | **Terminal** | kitty, Farben aus dem Wallpaper |
-| **Idle** | hypridle: sperren nach 5 min, DPMS aus nach 8 min |
+| **Idle** | hypridle unter systemd (`burner-idle`), sperren nach 5 min, DPMS aus nach 8 min |
+| **Clipboard** | cliphist + rofi (`SUPER + V`), Verlauf bleibt über Rice-Wechsel hinweg |
 
 ## Installation
 
@@ -85,7 +86,9 @@ Das Standard-Wallpaper (`wallpapers/default.jpg`) ist das aus dem Video.
 | `SUPER + SHIFT + R` | Burner-Rice neu laden |
 | `SUPER + H` | waybar verstecken |
 | `SUPER + C` | Farbpicker |
-| `Print` / `SUPER + SHIFT + S` | Screenshot |
+| `SUPER + V` | Zwischenablage-Verlauf |
+| `SUPER + Print` | Screenshot (Bereich) |
+| `SUPER + SHIFT + S` | Screenshot + swappy |
 
 ## Struktur
 

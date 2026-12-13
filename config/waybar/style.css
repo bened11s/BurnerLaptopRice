@@ -68,10 +68,14 @@ tooltip label {
 
 /* ----- Einzelmodule ----- */
 #battery,
+#bluetooth,
 #clock,
 #custom-power,
 #custom-sep,
 #custom-swaync,
+#language,
+#mpris,
+#network,
 #pulseaudio,
 #tray,
 #workspaces {
@@ -79,6 +83,22 @@ tooltip label {
 }
 
 /* ----- Zustaende ----- */
+#mpris {
+    color: @secondary;
+}
+
+#network.disconnected {
+    color: @outline;
+}
+
+#bluetooth.disabled,
+#bluetooth.off {
+    color: @outline;
+}
+
+#bluetooth.connected {
+    color: @primary;
+}
 #pulseaudio.muted {
     color: #cc3436;
 }

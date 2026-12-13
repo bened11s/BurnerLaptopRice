@@ -4,6 +4,7 @@
     "exclusive": true,
     "passthrough": false,
     "position": "top",
+    "height": 34,
     "spacing": 3,
     "fixed-center": true,
     "ipc": true,
@@ -11,9 +12,60 @@
     "margin-left": 8,
     "margin-right": 8,
 
-    "modules-left": ["clock", "custom/sep", "tray"],
+    "modules-left": ["clock", "custom/sep", "mpris", "custom/sep", "hyprland/language", "custom/sep", "tray"],
     "modules-center": ["hyprland/workspaces#kanji"],
-    "modules-right": ["custom/swaync", "battery", "custom/sep", "group/audio", "custom/sep", "custom/power"],
+    "modules-right": [
+        "network",
+        "bluetooth",
+        "custom/swaync",
+        "battery",
+        "custom/sep",
+        "group/audio",
+        "custom/sep",
+        "custom/power"
+    ],
+
+    "hyprland/language": {
+        "format": "󰌌 {short}",
+        "format-en": "󰌌 en",
+        "format-de": "󰌌 de",
+        "tooltip": false
+    },
+
+    "mpris": {
+        "format": "{player_icon} {title}",
+        "format-paused": "{status_icon} {title}",
+        "format-stopped": "",
+        "max-length": 32,
+        "ellipsize": "end",
+        "tooltip-format": "{player} · {title}\n{artist}",
+        "on-click": "playerctl play-pause",
+        "on-click-right": "playerctl next",
+        "on-scroll-up": "playerctl previous",
+        "on-scroll-down": "playerctl next"
+    },
+
+    "network": {
+        "format-wifi": "{icon}",
+        "format-ethernet": "󰈀",
+        "format-linked": "󰈁",
+        "format-disconnected": "󰤭",
+        "format-icons": ["󰤯", "󰤟", "󰤢", "󰤥", "󰤨"],
+        "tooltip-format": "{ifname} · {ipaddr}",
+        "tooltip-format-wifi": "{essid} · {signalStrength}%",
+        "tooltip-format-ethernet": "{ifname} · {ipaddr}",
+        "tooltip-format-disconnected": "Nicht verbunden",
+        "max-length": 24
+    },
+
+    "bluetooth": {
+        "format": "󰂯",
+        "format-disabled": "󰂲",
+        "format-connected": "󰂱",
+        "tooltip-format": "{controller_alias}",
+        "tooltip-format-connected": "{device_enumerate}",
+        "tooltip-format-enumerate-connected": "{device_alias}"
+    },
 
     "hyprland/workspaces#kanji": {
         "disable-scroll": true,
@@ -31,7 +83,12 @@
             "7": "七",
             "8": "八",
             "9": "九",
-            "10": "十"
+            "10": "十",
+            "11": "十一",
+            "12": "十二",
+            "13": "十三",
+            "14": "十四",
+            "15": "十五"
         }
     },
 

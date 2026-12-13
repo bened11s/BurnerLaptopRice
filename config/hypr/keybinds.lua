@@ -43,6 +43,14 @@ bind("SUPER + SHIFT + E", run("dolphin"))
 bind("SUPER + D", run('rofi -show drun -config "' .. RICE .. '/config/rofi/config.rasi"'))
 bind("SUPER + B", run("xdg-open 'https://'"))
 bind("SUPER + C", run("hyprpicker -a"))
+bind(
+	"SUPER + V",
+	run(
+		"cliphist list | head -n 200 | rofi -dmenu -i -p Clipboard -config '"
+			.. RICE
+			.. "/config/rofi/picker.rasi' | cliphist decode | wl-copy"
+	)
+)
 bind("SUPER + W", run(rice("rice-wall")))
 bind("SUPER + L", run("pidof hyprlock || hyprlock -c '" .. DIR .. "/hyprlock.conf'"))
 bind("SUPER + SHIFT + Q", run(rice("rice-kill")))
@@ -99,8 +107,8 @@ bind("SUPER + mouse_up", hl.dsp.focus({ workspace = "e-1" }))
 bind("SUPER + R", run(rice("rice-waybar") .. " restart"))
 bind("SUPER + H", run("pkill -SIGUSR1 waybar"))
 bind("SUPER + SHIFT + W", run(rice("rice-wall") .. " --random"))
-bind("SUPER + SHIFT + S", run(script("screenshot.sh")))
-bind("SUPER + Print", run(script("screenshot.sh")))
+bind("SUPER + SHIFT + S", run(script("screenshot.sh") .. " region --edit"))
+bind("SUPER + Print", run(script("screenshot.sh") .. " region"))
 
 -- ---------------------------------------------------------------------------
 -- Multimedia-Tasten

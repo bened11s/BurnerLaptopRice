@@ -89,10 +89,22 @@ list_walls() {
 }
 
 pick() {
-	local file
+	local thumbdir="$STATE/thumbs" f t file
+	mkdir -p "$thumbdir"
+
+	# Vorschaubilder erzeugen (16:9, 360px breit), damit rofi nicht die
+	# Originaldateien durch die Gegend skaliert
+	while IFS= read -r f; do
+		t="$thumbdir/$(printf '%s' "$f" | md5sum | cut -d' ' -f1).png"
+		[ -f "$t" ] || magick "$f" -thumbnail '360x203^' -gravity center \
+			-extent 360x203 "$t" 2>/dev/null || true
+	done < <(list_walls)
+
 	file=$(list_walls | while IFS= read -r a; do
-		printf '%s\0icon\x1f%s\n' "$a" "$a"
-	done | rofi -dmenu -i -show-icons -p "Wallpaper" -config "$RICE_DIR/config/rofi/config.rasi")
+		t="$thumbdir/$(printf '%s' "$a" | md5sum | cut -d' ' -f1).png"
+		[ -f "$t" ] || t="$a"
+		printf '%s\0icon\x1f%s\n' "$a" "$t"
+	done | rofi -dmenu -i -show-icons -p "Wallpaper" -config "$RICE_DIR/config/rofi/picker.rasi")
 	[ -n "$file" ] && apply "$file"
 }
 
