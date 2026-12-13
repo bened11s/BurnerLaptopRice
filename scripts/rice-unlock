@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# rice-unlock — Notentriegelung fuer die Burner-Rice.
+#
+# Nur fuer den Fall, dass die Session gesperrt ist, hyprlock aber nicht mehr
+# startet. Aufruf ausschliesslich von einem TTY (Ctrl+Alt+F3), nachdem man sich
+# dort mit Passwort angemeldet hat. Ein GUI-Passwortfeld gibt es auf dem
+# Hyprland-Hinweisschirm nicht – deshalb dieser Weg.
+
+set -u
+
+STATE="$HOME/.local/state/burner-rice"
+log() { mkdir -p "$STATE"; printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$STATE/lockguard.log"; }
+
+if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+	# Auf einem TTY fehlt die Variable meist -> aus der laufenden Session holen.
+	sig=$(pgrep -a Hyprland 2>/dev/null | grep -o 'HYPRLAND_INSTANCE_SIGNATURE=[^ ]*' | head -n1 | cut -d= -f2)
+	[ -n "${sig:-}" ] && export HYPRLAND_INSTANCE_SIGNATURE="$sig"
+fi
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+locked=$(hyprctl locked 2>/dev/null || echo "unknown")
+if [ "$locked" = "true" ]; then
+	hyprctl eval 'hl.clear_crashed_lockscreen()' >/dev/null 2>&1
+	log "Notentriegelung per rice-unlock (TTY)"
+	echo "Session entsperrt. Bitte sofort wieder sperren (SUPER+L) und den Grund pruefen:"
+	echo "  $STATE/lockguard.log"
+	exit 0
+fi
+
+echo "Session ist nicht gesperrt (hyprctl locked = $locked) – nichts zu tun."

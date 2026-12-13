@@ -17,9 +17,10 @@
 
 ## Erledigt (13.12.)
 
-- `scripts/rice-lockguard`: startet einen abgestürzten Sperrbildschirm neu,
-  statt sofort zu entsperren. Erst nach drei erfolglosen Startversuchen
-  Notentriegelung mit Warnung. Läuft als `burner-lockguard.service`.
+- `scripts/rice-lockguard`: startet einen abgestürzten Sperrbildschirm neu.
+  **Entsperrt nie automatisch** – nach drei Fehlversuchen Backoff (max. 30 s)
+  und einmalige Warnung, Session bleibt gesperrt.
+- `scripts/rice-unlock`: Notentriegelung nur vom TTY nach Passwort-Anmeldung.
 - Keybinds der Haupt-Rice übernommen (`config/hypr/keybinds.lua`).
 - GTK-Farben: matugen schreibt `burner-colors.css` für GTK 3 und 4,
   `rice-switch main` entfernt den Import wieder.

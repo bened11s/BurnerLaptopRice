@@ -156,9 +156,27 @@ config/
   swaync/      config.json, style.css, themes/
   matugen/     config + Templates für alle Farbdateien
 scripts/       rice-switch, rice-wall, rice-power, rice-kill, rice-waybar,
-               rice-bluetooth, rice-toggle, rice-lockguard
+               rice-bluetooth, rice-toggle, rice-lockguard, rice-unlock
 wallpapers/    default.jpg
 ```
+
+## Sperrbildschirm & Notentriegelung
+
+`rice-lockguard` (als `burner-lockguard.service`) hält hyprlock am Leben:
+stirbt der Locker, wird er neu gestartet – die Session bleibt dabei gesperrt.
+
+**Es wird nie automatisch entsperrt.** Startet hyprlock dauerhaft nicht, bleibt
+der Hinweisschirm stehen (Backoff bis 30 s zwischen Versuchen, einmalige
+Warnung). Bewusst ohne `clear_crashed_lockscreen()`, damit ja keine Lücke
+entsteht.
+
+Wirklich hinein kommt man nur so:
+
+1. `Ctrl + Alt + F3` (TTY)
+2. mit Benutzer + Passwort anmelden
+3. `rice-unlock`
+
+Der Passwortschritt ist damit erzwungen – ohne Anmeldung bleibt die Session zu.
 
 ## Anpassen
 
