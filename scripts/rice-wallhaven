@@ -1,0 +1,1633 @@
+#!/usr/bin/env python3
+"""rice-wallhaven – Wallhaven-Suche für Cinder (GTK4/Adwaita).
+
+Vorbild ist die Wallpaper-Auswahl der Haupt-Rice (Wallhaven-Plugin): Suche mit
+Tipp-Pause, Sortierung/Filtern, Kacheln mit Vorschaubildern, Nachladen weiterer
+Seiten, Vollbild-Vorschau in Bildschirmgröße („HQ“) und direktes Vorschauen auf
+dem Desktop. Die eigentliche Arbeit (API, Thumbnails, Cache, Download) macht
+scripts/wallhaven.py (nur Stdlib); hier ist die Oberfläche.
+
+Bedienung:
+  Klick            Treffer auswählen und auf dem Desktop vorführen
+  Doppelklick/Enter  herunterladen und als Wallpaper setzen
+  Rechtsklick/Shift+Enter  nur herunterladen
+  Esc              schließen (stellt das vorige Wallpaper wieder her)
+  Strg+F / Strg+R  Suche fokussieren / neu suchen
+"""
+
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+HELPER = os.path.join(HERE, "wallhaven.py")
+
+# Gemeinsame Bausteine (Farben, CSS, Pfade) aus dem Einstellungsfenster
+_spec = importlib.util.spec_from_loader(
+    "cinder_settings_gui",
+    importlib.machinery.SourceFileLoader("cinder_settings_gui", os.path.join(HERE, "rice-settings-gui")),
+)
+ui = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ui)
+
+STATE = ui.STATE
+SETTINGS_FILE = os.path.join(STATE, "wallhaven.json")
+
+MAX_PAGES = 6
+TILE_W, TILE_H = 190, 107
+
+DEFAULTS = {
+    "sorting": "top",
+    "topRange": "1 Monat",
+    "purity": "sfw",
+    "categories": "alle",
+    "atleast": "aus",
+    "ratios": "alle",
+    "fullPreview": True,
+}
+
+SORTINGS = [
+    ("relevanz", "Relevanz"),
+    ("neu", "Neu"),
+    ("zufall", "Zufall"),
+    ("aufrufe", "Aufrufe"),
+    ("favoriten", "Favoriten"),
+    ("top", "Top"),
+]
+SORT_API = {
+    "relevanz": "relevance",
+    "neu": "date_added",
+    "zufall": "random",
+    "aufrufe": "views",
+    "favoriten": "favorites",
+    "top": "toplist",
+}
+TOP_RANGES = [
+    ("1 Tag", "1d"),
+    ("3 Tage", "3d"),
+    ("1 Woche", "1w"),
+    ("1 Monat", "1M"),
+    ("3 Monate", "3M"),
+    ("6 Monate", "6M"),
+    ("1 Jahr", "1y"),
+]
+PURITIES = [("sfw", "Jugendfrei"), ("sfw+sketchy", "Mit Grenzfällen")]
+PURITY_BITS = {"sfw": "100", "sfw+sketchy": "110"}
+CATEGORIES = [
+    ("alle", "Alle"),
+    ("general", "Allgemein"),
+    ("anime", "Anime"),
+    ("people", "Personen"),
+    ("general+anime", "Allgemein + Anime"),
+]
+CATEGORY_BITS = {
+    "alle": "111",
+    "general": "100",
+    "anime": "010",
+    "people": "001",
+    "general+anime": "110",
+}
+ATLEAST = [
+    ("aus", "Aus"),
+    ("1920x1080", "1920 × 1080"),
+    ("2560x1440", "2560 × 1440"),
+    ("3840x2160", "3840 × 2160"),
+]
+RATIOS = [("alle", "Alle"), ("16x9", "16:9"), ("16x10", "16:10"), ("21x9", "21:9")]
+
+
+def compact(n: int) -> str:
+    """5781 -> '5,8k', 1234567 -> '1,2M'"""
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.1f}".replace(".", ",") + "M"
+    if n >= 1_000:
+        return f"{n / 1000:.0f}" if n >= 10_000 else f"{n / 1000:.1f}".replace(".", ",") + "k"
+    return str(n)
+
+
+def screen_pixels() -> tuple[int, int]:
+    """Pixelgröße des fokussierten Monitors (Vorschau + Download)."""
+    try:
+        raw = subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=3).stdout
+        mons = json.loads(raw)
+        mon = next((m for m in mons if m.get("focused")), None) or (mons[0] if mons else None)
+        if mon:
+            scale = float(mon.get("scale", 1) or 1)
+            return round(mon["width"] * scale), round(mon["height"] * scale)
+    except Exception:
+        pass
+    try:
+        display = Gdk.Display.get_default()
+        mons = display.get_monitors() if display else None
+        if mons and len(mons) > 0:
+            g = mons[0].get_geometry()
+            return g.width * mons[0].get_scale_factor(), g.height * mons[0].get_scale_factor()
+    except Exception:
+        pass
+    return 2560, 1440
+
+
+def wallhaven_css(palette: dict, radius: int) -> str:
+    c = palette
+    return ui.build_css(palette, radius) + f"""
+.wh-panel {{
+    background-color: {c['surface_container_low']};
+    border: 1px solid {c['outline_variant']};
+    border-radius: {radius}px;
+    padding: 14px;
+}}
+.wh-thumb {{
+    background-color: {c['surface_container_high']};
+    border-radius: 10px;
+    border: 1px solid alpha({c['outline_variant']}, 0.6);
+}}
+.wh-placeholder {{ color: {c['on_surface_variant']}; }}
+flowboxchild.wh-tile {{
+    padding: 6px;
+    border-radius: 14px;
+    border: 2px solid transparent;
+    background-color: transparent;
+}}
+flowboxchild.wh-tile.selected {{
+    border-color: {c['primary']};
+    background-color: alpha({c['primary']}, 0.10);
+}}
+.wh-badge {{
+    background-color: alpha(#000000, 0.60);
+    color: #ffffff;
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-size: 0.76em;
+}}
+.wh-hd {{
+    color: alpha(#ffffff, 0.75);
+    font-size: 0.78em;
+    font-weight: 600;
+    text-shadow: 0 1px 2px alpha(#000000, 0.8);
+}}
+.wh-hd.fetching {{ color: {c['primary']}; }}
+.wh-check {{
+    background-color: {c['primary']};
+    color: {c['on_primary']};
+    border-radius: 999px;
+    padding: 0 5px;
+    font-weight: 700;
+    font-size: 0.78em;
+}}
+.wh-veil {{
+    background-color: alpha(#000000, 0.55);
+    border-radius: 9px;
+}}
+.wh-veil-label {{
+    color: #ffffff;
+    font-size: 0.8em;
+}}
+.wh-count {{ color: {c['on_surface_variant']}; font-size: 0.82em; }}
+.wh-hint {{ color: {c['on_surface_variant']}; font-size: 0.82em; }}
+.wh-title {{ font-size: 1.08em; font-weight: 600; }}
+.wh-error {{ color: {c['error']}; }}
+.wh-preview-image {{ border-radius: 10px; }}
+popover > contents {{
+    background-color: {c['surface_container']};
+    border: 1px solid {c['outline_variant']};
+    border-radius: 14px;
+}}
+popover {{
+    background-color: transparent;
+}}
+"""
+
+
+class WallhavenWindow(Gtk.ApplicationWindow):
+    def __init__(self, app: Gtk.Application, initial_query: str = ""):
+        super().__init__(application=app, title=f"Wallhaven · Cinder v{ui.version()}")
+        self.set_default_size(1500, 900)
+        self.set_size_request(760, 520)
+
+        self.settings = ui.load_json("wallhaven.json", DEFAULTS)
+        for key, value in DEFAULTS.items():
+            self.settings.setdefault(key, value)
+        self.loading_settings = False
+        self.initial_query = initial_query
+
+        self.screen_w, self.screen_h = screen_pixels()
+        self.orig_wallpaper = os.path.realpath(os.path.join(STATE, "current_wallpaper"))
+        if not os.path.exists(self.orig_wallpaper):
+            self.orig_wallpaper = os.path.join(ui.RICE, "wallpapers", "default.jpg")
+
+        # Zustand der Suche
+        self.query = ""
+        self.page = 0
+        self.last_page = 0
+        self.total = 0
+        self.seed = ""
+        self.answered = False
+        self.error = ""
+        self.searching = False
+        self.busy = False
+        self.request_page = 1
+        self.want_more = False
+        self.search_gen = 0
+        self.search_proc = None
+        self.debounce = 0
+
+        # Treffer
+        self.items: list[dict] = []
+        self.by_id: dict[str, dict] = {}
+        self.tiles: dict[str, dict] = {}
+        self.selected_child = None
+        self.selected_id = ""
+        self.updating_grid = False
+
+        # Vorschau
+        self.preview_timer = 0
+        self.hq_timer = 0
+        self.preview_shown = False
+        self.shown_preview_path = ""
+        self.preview_current_path = ""
+        self.fetch_proc = None
+        self.fetch_id = ""
+        self.fetch_gen = 0
+        self.pending_download = None
+
+        # Download
+        self.download_proc = None
+        self.download_id = ""
+        self.download_gen = 0
+
+        self.closed = False
+        self.applied = False
+
+        self._build_ui()
+        self.apply_css()
+        self.connect("close-request", self.on_close_request)
+
+    # ------------------------------------------------------------------ #
+    # Oberfläche
+    # ------------------------------------------------------------------ #
+    def apply_css(self):
+        radius = int(ui.load_json("appearance.json", ui.APPEARANCE_DEFAULT).get("radius", 20))
+        provider = Gtk.CssProvider()
+        provider.load_from_data(wallhaven_css(ui.colors(), radius).encode())
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        self.css_provider = provider
+
+    def pill(self, label: str, cb, accent: bool = False) -> Gtk.Button:
+        button = Gtk.Button(label=label)
+        button.add_css_class("pill")
+        if accent:
+            button.add_css_class("accent")
+        button.connect("clicked", lambda *_: cb())
+        return button
+
+    def _build_ui(self):
+        self.toasts = Adw.ToastOverlay()
+        self.set_child(self.toasts)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        root.add_css_class("app-bg")
+        self.toasts.set_child(root)
+
+        header = Adw.HeaderBar()
+        header.set_title_widget(Adw.WindowTitle(title="Wallhaven", subtitle=f"Cinder v{ui.version()}"))
+        refresh_btn = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
+        refresh_btn.set_tooltip_text("Neu suchen (Strg+R)")
+        refresh_btn.connect("clicked", lambda *_: self.force_search())
+        header.pack_end(refresh_btn)
+        root.append(header)
+
+        # --- Suchzeile + Filter ------------------------------------------ #
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        top.set_margin_top(12)
+        top.set_margin_bottom(6)
+        top.set_margin_start(18)
+        top.set_margin_end(18)
+
+        self.search_entry = Gtk.SearchEntry(placeholder_text="Wallhaven durchsuchen …")
+        self.search_entry.set_hexpand(True)
+        self.search_entry.connect("search-changed", self.on_search_changed)
+        self.search_entry.connect("activate", self.on_search_activate)
+        top.append(self.search_entry)
+
+        sort_label = Gtk.Label(label="Sortierung")
+        sort_label.add_css_class("row-sub")
+        top.append(sort_label)
+
+        self.sort_dd = Gtk.DropDown.new_from_strings([label for _, label in SORTINGS])
+        self.sort_dd.set_selected(self._index_of(SORTINGS, self.settings["sorting"]))
+        self.sort_dd.connect("notify::selected", self._on_sort_selected)
+        self.sort_dd.set_valign(Gtk.Align.CENTER)
+        top.append(self.sort_dd)
+
+        self.filter_btn = Gtk.MenuButton(label="Filter")
+        self.filter_popover = self._build_filter_popover()
+        self.filter_btn.set_popover(self.filter_popover)
+        self.filter_btn.set_valign(Gtk.Align.CENTER)
+        top.append(self.filter_btn)
+        root.append(top)
+
+        self.status_label = Gtk.Label(xalign=0)
+        self.status_label.add_css_class("row-sub")
+        self.status_label.set_margin_start(20)
+        self.status_label.set_margin_end(20)
+        self.status_label.set_margin_bottom(8)
+        self.status_label.set_ellipsize(Pango.EllipsizeMode.END)
+        root.append(self.status_label)
+
+        # --- Inhalt: Treffer + Vorschau ---------------------------------- #
+        body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        body.set_vexpand(True)
+        body.set_margin_start(18)
+        body.set_margin_end(18)
+        body.set_margin_bottom(18)
+        root.append(body)
+
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_hexpand(True)
+        body.append(self.stack)
+
+        # Ergebnisseite
+        self.scroller = Gtk.ScrolledWindow()
+        self.scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.scroller.set_vexpand(True)
+        self.scroller.set_hexpand(True)
+        scroll_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        scroll_box.set_margin_top(4)
+
+        self.flowbox = Gtk.FlowBox()
+        self.flowbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.flowbox.set_activate_on_single_click(False)
+        self.flowbox.set_homogeneous(True)
+        self.flowbox.set_max_children_per_line(4)
+        self.flowbox.set_min_children_per_line(1)
+        self.flowbox.set_column_spacing(8)
+        self.flowbox.set_row_spacing(10)
+        self.flowbox.set_valign(Gtk.Align.START)
+        self.flowbox.set_halign(Gtk.Align.FILL)
+        self.flowbox.connect("selected-children-changed", self.on_selection_changed)
+        self.flowbox.connect("child-activated", self.on_child_activated)
+        key_ctl = Gtk.EventControllerKey()
+        key_ctl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        key_ctl.connect("key-pressed", self.on_flow_key)
+        self.flowbox.add_controller(key_ctl)
+        scroll_box.append(self.flowbox)
+
+        self.more_btn = self.pill("Mehr laden", self.load_more)
+        self.more_btn.set_halign(Gtk.Align.CENTER)
+        self.more_btn.set_margin_bottom(10)
+        self.more_btn.set_visible(False)
+        scroll_box.append(self.more_btn)
+
+        self.scroller.set_child(scroll_box)
+        self.adj = self.scroller.get_vadjustment()
+        self.adj.connect("value-changed", self.on_scroll)
+        self.stack.add_named(self.scroller, "results")
+
+        # Leere Seite / Status
+        empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        empty.set_valign(Gtk.Align.CENTER)
+        empty.set_halign(Gtk.Align.CENTER)
+        empty.set_vexpand(True)
+        empty.set_hexpand(True)
+        self.empty_icon = Gtk.Image.new_from_icon_name("edit-find-symbolic")
+        self.empty_icon.set_pixel_size(48)
+        self.empty_icon.add_css_class("wh-placeholder")
+        empty.append(self.empty_icon)
+        self.empty_spinner = Adw.Spinner()
+        self.empty_spinner.set_size_request(36, 36)
+        self.empty_spinner.set_visible(False)
+        empty.append(self.empty_spinner)
+        self.empty_label = Gtk.Label(label="")
+        self.empty_label.add_css_class("row-sub")
+        empty.append(self.empty_label)
+        self.stack.add_named(empty, "empty")
+
+        # Vorschau-Seitenleiste
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        panel.add_css_class("wh-panel")
+        # Die Vorschauleiste bleibt schmal; das grosse Bild wird in einem
+        # ScrolledWindow gemessen, damit es die Breite nicht aufzieht.
+        # Feste Breite der Vorschauleiste (sonst zieht das grosse Bild sie auf).
+        panel_wrap = Gtk.ScrolledWindow()
+        panel_wrap.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
+        panel_wrap.set_propagate_natural_width(False)
+        panel_wrap.set_size_request(380, -1)
+        panel_wrap.set_vexpand(True)
+        panel_wrap.set_child(panel)
+        body.append(panel_wrap)
+
+        panel_title = Gtk.Label(label="Vorschau", xalign=0)
+        panel_title.add_css_class("group-title")
+        panel.append(panel_title)
+
+        self.preview_stack = Gtk.Stack()
+        self.preview_stack.set_size_request(-1, 200)
+        self.preview_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+
+        prev_empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        prev_empty.set_valign(Gtk.Align.CENTER)
+        prev_empty.set_halign(Gtk.Align.CENTER)
+        prev_icon = Gtk.Image.new_from_icon_name("image-x-generic-symbolic")
+        prev_icon.set_pixel_size(42)
+        prev_icon.add_css_class("wh-placeholder")
+        prev_empty.append(prev_icon)
+        self.preview_empty_label = Gtk.Label(label="Treffer auswählen")
+        self.preview_empty_label.add_css_class("row-sub")
+        prev_empty.append(self.preview_empty_label)
+        self.preview_stack.add_named(prev_empty, "empty")
+
+        self.preview_frame = Gtk.Box()
+        self.preview_frame.add_css_class("wh-thumb")
+        self.preview_frame.add_css_class("wh-preview-image")
+        self.preview_frame.set_overflow(Gtk.Overflow.HIDDEN)
+        self.preview_frame.set_hexpand(True)
+        self.preview_frame.set_vexpand(True)
+        self.preview_pic = Gtk.Picture()
+        self.preview_pic.set_content_fit(Gtk.ContentFit.COVER)
+        self.preview_pic.set_can_shrink(True)
+        self.preview_pic.set_hexpand(True)
+        self.preview_pic.set_vexpand(True)
+        self.preview_frame.append(self.preview_pic)
+        self.preview_stack.add_named(self.preview_frame, "image")
+        self.preview_stack.set_visible_child_name("empty")
+        # Vorschaubild nicht in die natuerliche Breite der Leiste einrechnen.
+        preview_scroll = Gtk.ScrolledWindow()
+        preview_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
+        preview_scroll.set_propagate_natural_width(False)
+        preview_scroll.set_vexpand(True)
+        preview_scroll.set_child(self.preview_stack)
+        panel.append(preview_scroll)
+
+        self.preview_res = Gtk.Label(label="—", xalign=0)
+        self.preview_res.add_css_class("wh-title")
+        panel.append(self.preview_res)
+
+        self.preview_meta = Gtk.Label(label="", xalign=0)
+        self.preview_meta.add_css_class("wh-count")
+        self.preview_meta.set_wrap(True)
+        self.preview_meta.set_max_width_chars(34)
+        panel.append(self.preview_meta)
+
+        self.preview_id = Gtk.Label(label="", xalign=0)
+        self.preview_id.add_css_class("wh-count")
+        panel.append(self.preview_id)
+
+        self.preview_state = Gtk.Label(label="", xalign=0)
+        self.preview_state.add_css_class("wh-count")
+        panel.append(self.preview_state)
+
+        buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        buttons.set_margin_top(4)
+        self.btn_apply = self.pill("Als Wallpaper setzen", lambda: self.download_selected(True), accent=True)
+        self.btn_apply.set_hexpand(True)
+        buttons.append(self.btn_apply)
+        self.btn_download = self.pill("Nur herunterladen", lambda: self.download_selected(False))
+        self.btn_download.set_hexpand(True)
+        buttons.append(self.btn_download)
+        self.btn_browser = self.pill("Im Browser öffnen", self.open_browser)
+        self.btn_browser.set_hexpand(True)
+        buttons.append(self.btn_browser)
+        panel.append(buttons)
+
+        hint = Gtk.Label(
+            label=(
+                "Klick: Vorschau auf dem Desktop · Doppelklick/Enter: laden + setzen\n"
+                "Rechtsklick/Shift+Enter: nur laden · Esc: schließen (alte Vorschau zurück)"
+            ),
+            xalign=0,
+        )
+        hint.add_css_class("wh-hint")
+        hint.set_wrap(True)
+        hint.set_max_width_chars(36)
+        hint.set_margin_top(4)
+        panel.append(hint)
+
+        # Tastenkürzel
+        shortcuts = Gtk.ShortcutController()
+        shortcuts.set_scope(Gtk.ShortcutScope.GLOBAL)
+        shortcuts.add_shortcut(
+            Gtk.Shortcut.new(
+                Gtk.ShortcutTrigger.parse_string("Escape"),
+                Gtk.CallbackAction.new(self._shortcut_escape, None),
+            )
+        )
+        shortcuts.add_shortcut(
+            Gtk.Shortcut.new(
+                Gtk.ShortcutTrigger.parse_string("<Control>f"),
+                Gtk.CallbackAction.new(self._shortcut_focus, None),
+            )
+        )
+        for trigger in ("<Control>r", "F5"):
+            shortcuts.add_shortcut(
+                Gtk.Shortcut.new(
+                    Gtk.ShortcutTrigger.parse_string(trigger),
+                    Gtk.CallbackAction.new(self._shortcut_refresh, None),
+                )
+            )
+        self.add_controller(shortcuts)
+
+        self._update_preview_panel()
+
+    def _index_of(self, options, key: str) -> int:
+        keys = [k for k, _ in options]
+        return keys.index(key) if key in keys else 0
+
+    def _build_filter_popover(self) -> Gtk.Popover:
+        popover = Gtk.Popover()
+        grid = Gtk.Grid(row_spacing=10, column_spacing=14)
+        grid.set_margin_top(14)
+        grid.set_margin_bottom(14)
+        grid.set_margin_start(16)
+        grid.set_margin_end(16)
+
+        self.filter_dd: dict[str, Gtk.DropDown] = {}
+
+        def add_dd(row: int, title: str, key: str, options):
+            label = Gtk.Label(label=title, xalign=0)
+            label.add_css_class("row-sub")
+            dd = Gtk.DropDown.new_from_strings([label for _, label in options])
+            dd.set_selected(self._index_of(options, self.settings[key]))
+            dd.set_hexpand(True)
+            dd.connect(
+                "notify::selected",
+                lambda d, _p, k=key, opts=options: self._on_filter_dd(k, opts, d),
+            )
+            grid.attach(label, 0, row, 1, 1)
+            grid.attach(dd, 1, row, 1, 1)
+            self.filter_dd[key] = dd
+            return dd
+
+        add_dd(0, "Mindestauflösung", "atleast", ATLEAST)
+        add_dd(1, "Seitenverhältnis", "ratios", RATIOS)
+        add_dd(2, "Inhalt", "purity", PURITIES)
+        add_dd(3, "Kategorien", "categories", CATEGORIES)
+        self.top_dd = add_dd(4, "Top-Zeitraum", "topRange", TOP_RANGES)
+
+        preview_label = Gtk.Label(label="Vollbild-Vorschau", xalign=0)
+        preview_label.add_css_class("row-sub")
+        grid.attach(preview_label, 0, 5, 1, 1)
+        self.fullpreview_switch = Gtk.Switch(active=bool(self.settings.get("fullPreview", True)))
+        self.fullpreview_switch.set_halign(Gtk.Align.START)
+        self.fullpreview_switch.set_valign(Gtk.Align.CENTER)
+        self.fullpreview_switch.connect("notify::active", self._on_fullpreview)
+        grid.attach(self.fullpreview_switch, 1, 5, 1, 1)
+
+        reset_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        reset_row.set_margin_top(4)
+        reset_row.set_halign(Gtk.Align.END)
+        reset_btn = self.pill("Zurücksetzen", self.reset_filters)
+        reset_row.append(reset_btn)
+        grid.attach(reset_row, 0, 6, 2, 1)
+
+        popover.set_child(grid)
+        self.top_dd.set_sensitive(self.settings["sorting"] == "top")
+        return popover
+
+    # ------------------------------------------------------------------ #
+    # Einstellungen
+    # ------------------------------------------------------------------ #
+    def save_settings(self):
+        try:
+            os.makedirs(STATE, exist_ok=True)
+            tmp = SETTINGS_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(self.settings, fh, ensure_ascii=False, indent=2)
+            os.replace(tmp, SETTINGS_FILE)
+        except OSError:
+            pass
+
+    def _on_sort_selected(self, dropdown, _pspec):
+        if self.loading_settings:
+            return
+        key = SORTINGS[dropdown.get_selected()][0]
+        self.on_filter_changed("sorting", key)
+
+    def _on_filter_dd(self, key: str, options, dropdown):
+        if self.loading_settings:
+            return
+        value = options[dropdown.get_selected()][0]
+        self.on_filter_changed(key, value)
+
+    def _on_fullpreview(self, switch, _pspec):
+        if self.loading_settings:
+            return
+        enabled = switch.get_active()
+        self.settings["fullPreview"] = enabled
+        self.save_settings()
+        if not enabled:
+            self.cancel_fetch(force=True)
+        elif self.selected_item() is not None:
+            self.schedule_hq(self.selected_item())
+        self.update_status()
+        self._update_preview_panel()
+
+    def on_filter_changed(self, key: str, value):
+        if self.settings.get(key) == value:
+            return
+        self.settings[key] = value
+        self.save_settings()
+        if key == "sorting":
+            self.top_dd.set_sensitive(value == "top")
+        if self.answered or self.searching:
+            self.search(self.search_entry.get_text(), force=True)
+
+    def reset_filters(self):
+        self.loading_settings = True
+        for key, options, dd in (
+            ("atleast", ATLEAST, self.filter_dd["atleast"]),
+            ("ratios", RATIOS, self.filter_dd["ratios"]),
+            ("purity", PURITIES, self.filter_dd["purity"]),
+            ("categories", CATEGORIES, self.filter_dd["categories"]),
+            ("topRange", TOP_RANGES, self.filter_dd["topRange"]),
+            ("sorting", SORTINGS, self.sort_dd),
+        ):
+            self.settings[key] = DEFAULTS[key]
+            dd.set_selected(self._index_of(options, DEFAULTS[key]))
+        self.settings["fullPreview"] = DEFAULTS["fullPreview"]
+        self.fullpreview_switch.set_active(DEFAULTS["fullPreview"])
+        self.top_dd.set_sensitive(DEFAULTS["sorting"] == "top")
+        self.loading_settings = False
+        self.save_settings()
+        self.filter_popover.popdown()
+        self.search(self.search_entry.get_text(), force=True)
+
+    # ------------------------------------------------------------------ #
+    # Suche
+    # ------------------------------------------------------------------ #
+    def startup(self):
+        if self.initial_query:
+            self.loading_settings = True
+            self.search_entry.set_text(self.initial_query)
+            self.loading_settings = False
+        self.search_entry.grab_focus()
+        self.search(self.search_entry.get_text(), force=True)
+        return False
+
+    def on_search_changed(self, _entry):
+        if self.loading_settings:
+            return
+        if self.debounce:
+            GLib.source_remove(self.debounce)
+        self.debounce = GLib.timeout_add(500, self._debounce_fire)
+
+    def _debounce_fire(self):
+        self.debounce = 0
+        self.search(self.search_entry.get_text(), force=False)
+        return False
+
+    def on_search_activate(self, _entry):
+        if self.debounce:
+            GLib.source_remove(self.debounce)
+            self.debounce = 0
+            self.search(self.search_entry.get_text(), force=False)
+            return
+        if self.items and not self.searching:
+            self.download_selected(True)
+
+    def force_search(self):
+        if self.debounce:
+            GLib.source_remove(self.debounce)
+            self.debounce = 0
+        self.search(self.search_entry.get_text(), force=True)
+
+    def has_more(self) -> bool:
+        return self.page > 0 and self.page < min(self.last_page, MAX_PAGES)
+
+    def search_command(self) -> list[str]:
+        s = self.settings
+        cmd = [
+            "python3",
+            "-I",
+            HELPER,
+            "search",
+            self.query,
+            "-s",
+            SORT_API.get(s["sorting"], "toplist"),
+            "-r",
+            dict(TOP_RANGES).get(s["topRange"], "1M"),
+            "-c",
+            CATEGORY_BITS.get(s["categories"], "111"),
+            "-u",
+            PURITY_BITS.get(s["purity"], "100"),
+            "-p",
+            str(self.request_page),
+        ]
+        if s["atleast"] != "aus":
+            cmd += ["-a", s["atleast"]]
+        if s["ratios"] != "alle":
+            cmd += ["--ratios", s["ratios"]]
+        if SORT_API.get(s["sorting"]) == "random" and self.seed:
+            cmd += ["--seed", self.seed]
+        return cmd
+
+    def stop_search(self):
+        if self.search_proc is not None and self.search_proc.poll() is None:
+            try:
+                self.search_proc.terminate()
+            except OSError:
+                pass
+        self.search_proc = None
+        self.searching = False
+        self.busy = False
+
+    def search(self, text: str, force: bool = False, page: int = 1):
+        q = (text or "").strip()
+        if page == 1:
+            if not force and q == self.query and (self.answered or self.searching):
+                return
+            self.query = q
+            self.seed = ""
+            self.page = 0
+            self.last_page = 0
+            self.total = 0
+            self.answered = False
+            self.want_more = False
+            self.error = ""
+        else:
+            if self.busy or self.searching or not self.has_more():
+                return
+        self.stop_search()
+        self.search_gen += 1
+        gen = self.search_gen
+        self.request_page = page
+        self.searching = True
+        self.busy = True
+        self.search_proc = self.spawn(
+            self.search_command(),
+            lambda msg: self._search_msg(gen, msg),
+            lambda err: self._search_done(gen, err),
+        )
+        self.update_status()
+        self.update_view()
+        self.update_more()
+
+    def on_scroll(self, adj):
+        if not self.has_more() or self.busy or self.searching:
+            return
+        if adj.get_upper() <= adj.get_page_size() + 1:
+            return
+        if adj.get_value() + adj.get_page_size() >= adj.get_upper() - 400:
+            self.search(self.query, force=False, page=self.page + 1)
+
+    def load_more(self):
+        if self.busy or self.searching or not self.has_more():
+            return
+        self.search(self.query, force=False, page=self.page + 1)
+
+    def _search_msg(self, gen: int, msg: dict):
+        if self.closed or gen != self.search_gen:
+            return
+        kind = msg.get("type")
+        if kind == "result":
+            self.handle_result(msg)
+        elif kind == "thumb":
+            item = self.by_id.get(msg.get("id", ""))
+            if item:
+                thumb = msg.get("thumb") or ""
+                if thumb:
+                    item["thumb"] = thumb
+                    self.update_tile(item["id"])
+                    if self.selected_id == item["id"]:
+                        self._update_preview_panel()
+                        self.schedule_preview_tick()
+        elif kind == "error":
+            self.error = msg.get("message") or "Fehler"
+            self.searching = False
+            self.update_status()
+            self.update_view()
+
+    def _search_done(self, gen: int, err: str | None):
+        if self.closed or gen != self.search_gen:
+            return
+        was_searching = self.searching
+        self.search_proc = None
+        self.searching = False
+        self.busy = False
+        if was_searching and not self.answered and not self.error:
+            self.error = err or "Suche fehlgeschlagen"
+        if self.want_more and self.has_more() and not self.error:
+            self.want_more = False
+            self.search(self.query, force=False, page=self.page + 1)
+            return
+        self.want_more = False
+        self.update_status()
+        self.update_view()
+        self.update_more()
+
+    def handle_result(self, msg: dict):
+        meta = msg.get("meta") or {}
+        items = msg.get("items") or []
+        page = self.request_page
+        if page == 1:
+            self.reset_grid()
+        for w in items:
+            item = {
+                "id": w.get("id", ""),
+                "url": w.get("url", ""),
+                "full": w.get("full", ""),
+                "thumb": w.get("thumb") or "",
+                "resolution": w.get("resolution", ""),
+                "size": int(w.get("size") or 0),
+                "fileType": w.get("fileType", ""),
+                "favorites": int(w.get("favorites") or 0),
+                "views": int(w.get("views") or 0),
+                "local": w.get("local") or "",
+                "hq": "",
+                "phase": "",
+            }
+            if not item["id"]:
+                continue
+            self.items.append(item)
+            self.by_id[item["id"]] = item
+            self.add_tile(item)
+        self.page = int(meta.get("page") or page)
+        self.last_page = int(meta.get("lastPage") or 1)
+        self.total = int(meta.get("total") or len(self.items))
+        if meta.get("seed"):
+            self.seed = str(meta["seed"])
+        self.answered = True
+        self.searching = False
+        self.error = ""
+        if page == 1 and self.items:
+            self.adj.set_value(0)
+            if self.flowbox.get_child_at_index(0) is not None:
+                self.flowbox.select_child(self.flowbox.get_child_at_index(0))
+        self.update_status()
+        self.update_view()
+        self.update_more()
+
+    def reset_grid(self):
+        self.updating_grid = True
+        child = self.flowbox.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            self.flowbox.remove(child)
+            child = nxt
+        self.updating_grid = False
+        if self.selected_child is not None:
+            self.selected_child.remove_css_class("selected")
+        self.selected_child = None
+        self.items = []
+        self.by_id = {}
+        self.tiles = {}
+        self.selected_id = ""
+        self.cancel_fetch(force=True)
+        self.cancel_preview_timers()
+        self._update_preview_panel()
+
+    # ------------------------------------------------------------------ #
+    # Kacheln
+    # ------------------------------------------------------------------ #
+    def add_tile(self, item: dict):
+        child = Gtk.FlowBoxChild()
+        child.add_css_class("wh-tile")
+        child.set_tooltip_text(f"{item['resolution']} · wallhaven.cc/w/{item['id']}")
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        overlay = Gtk.Overlay()
+        overlay.set_size_request(TILE_W, TILE_H)
+
+        frame = Gtk.ScrolledWindow()
+        frame.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
+        frame.set_propagate_natural_width(False)
+        frame.set_propagate_natural_height(False)
+        frame.set_hexpand(True)
+        frame.set_vexpand(True)
+        frame.add_css_class("wh-thumb")
+        picture = Gtk.Picture()
+        picture.set_content_fit(Gtk.ContentFit.COVER)
+        picture.set_can_shrink(True)
+        picture.set_hexpand(True)
+        picture.set_vexpand(True)
+        frame.set_child(picture)
+        overlay.set_child(frame)
+
+        placeholder = Gtk.Image.new_from_icon_name("image-x-generic-symbolic")
+        placeholder.set_pixel_size(28)
+        placeholder.add_css_class("wh-placeholder")
+        placeholder.set_halign(Gtk.Align.CENTER)
+        placeholder.set_valign(Gtk.Align.CENTER)
+        overlay.add_overlay(placeholder)
+
+        resolution = Gtk.Label(label=item["resolution"])
+        resolution.add_css_class("wh-badge")
+        resolution.set_halign(Gtk.Align.START)
+        resolution.set_valign(Gtk.Align.END)
+        resolution.set_margin_start(6)
+        resolution.set_margin_bottom(6)
+        overlay.add_overlay(resolution)
+
+        hd_label = Gtk.Label(label="hd")
+        hd_label.add_css_class("wh-hd")
+        hd_label.set_halign(Gtk.Align.END)
+        hd_label.set_valign(Gtk.Align.END)
+        hd_label.set_margin_end(6)
+        hd_label.set_margin_bottom(6)
+        hd_label.set_visible(False)
+        overlay.add_overlay(hd_label)
+
+        check = Gtk.Label(label="✓")
+        check.add_css_class("wh-check")
+        check.set_halign(Gtk.Align.END)
+        check.set_valign(Gtk.Align.START)
+        check.set_margin_end(6)
+        check.set_margin_top(6)
+        check.set_visible(bool(item["local"]))
+        overlay.add_overlay(check)
+
+        veil = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        veil.add_css_class("wh-veil")
+        veil.set_halign(Gtk.Align.FILL)
+        veil.set_valign(Gtk.Align.FILL)
+        veil.set_hexpand(True)
+        veil.set_vexpand(True)
+        veil.set_visible(False)
+        veil_spinner = Adw.Spinner()
+        veil_spinner.set_size_request(22, 22)
+        veil_spinner.set_halign(Gtk.Align.CENTER)
+        veil_spinner.set_valign(Gtk.Align.CENTER)
+        veil.append(veil_spinner)
+        veil_error = Gtk.Image.new_from_icon_name("dialog-error-symbolic")
+        veil_error.set_pixel_size(22)
+        veil_error.set_halign(Gtk.Align.CENTER)
+        veil_error.set_visible(False)
+        veil.append(veil_error)
+        veil_label = Gtk.Label(label="")
+        veil_label.add_css_class("wh-veil-label")
+        veil_label.set_halign(Gtk.Align.CENTER)
+        veil.append(veil_label)
+        overlay.add_overlay(veil)
+
+        box.append(overlay)
+
+        stats = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        stats.set_halign(Gtk.Align.CENTER)
+
+        fav_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
+        fav_icon = Gtk.Image.new_from_icon_name("emblem-favorite-symbolic")
+        fav_icon.set_pixel_size(11)
+        fav_icon.add_css_class("wh-placeholder")
+        fav_box.append(fav_icon)
+        fav_label = Gtk.Label(label=compact(item["favorites"]))
+        fav_label.add_css_class("wh-count")
+        fav_box.append(fav_label)
+        stats.append(fav_box)
+
+        views_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
+        views_icon = Gtk.Image.new_from_icon_name("view-reveal-symbolic")
+        views_icon.set_pixel_size(11)
+        views_icon.add_css_class("wh-placeholder")
+        views_box.append(views_icon)
+        views_label = Gtk.Label(label=compact(item["views"]))
+        views_label.add_css_class("wh-count")
+        views_box.append(views_label)
+        stats.append(views_box)
+
+        box.append(stats)
+        child.set_child(box)
+
+        click = Gtk.GestureClick()
+        click.set_button(3)
+        click.connect("pressed", self.on_tile_right_click, child)
+        child.add_controller(click)
+
+        self.flowbox.append(child)
+        self.tiles[item["id"]] = {
+            "child": child,
+            "picture": picture,
+            "placeholder": placeholder,
+            "resolution": resolution,
+            "hd": hd_label,
+            "check": check,
+            "veil": veil,
+            "veil_spinner": veil_spinner,
+            "veil_error": veil_error,
+            "veil_label": veil_label,
+            "thumb_shown": "",
+        }
+        self.update_tile(item["id"])
+
+    def update_tile(self, item_id: str):
+        tile = self.tiles.get(item_id)
+        item = self.by_id.get(item_id)
+        if tile is None or item is None:
+            return
+        thumb = item.get("thumb") or ""
+        if thumb and tile["thumb_shown"] != thumb:
+            tile["thumb_shown"] = thumb
+            tile["picture"].set_filename(thumb)
+        tile["picture"].set_visible(bool(thumb))
+        tile["placeholder"].set_visible(not thumb)
+        tile["check"].set_visible(bool(item.get("local")))
+        fetching = self.fetch_id == item_id
+        hq_ready = bool(item.get("hq"))
+        tile["hd"].set_visible(fetching or hq_ready)
+        if fetching:
+            tile["hd"].add_css_class("fetching")
+        else:
+            tile["hd"].remove_css_class("fetching")
+        phase = item.get("phase", "")
+        busy = phase == "downloading"
+        failed = phase == "error"
+        tile["veil"].set_visible(busy or failed)
+        tile["veil_spinner"].set_visible(busy)
+        tile["veil_error"].set_visible(failed)
+        tile["veil_label"].set_text("Fehler" if failed else ("lädt…" if busy else ""))
+
+    def on_tile_right_click(self, gesture, _n_press, _x, _y, child):
+        if self.updating_grid:
+            return
+        if child.get_index() >= 0:
+            self.flowbox.select_child(child)
+            self.download_selected(False)
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+
+    def on_child_activated(self, _flowbox, child):
+        if self.updating_grid or child is None or child.get_index() < 0:
+            return
+        idx = child.get_index()
+        if idx < len(self.items):
+            self.flowbox.select_child(child)
+            self.download_selected(True)
+
+    def on_flow_key(self, _controller, keyval, _keycode, state):
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and (state & Gdk.ModifierType.SHIFT_MASK):
+            child = self.flowbox.get_focus_child()
+            if child is not None and child.get_index() >= 0:
+                self.flowbox.select_child(child)
+                self.download_selected(False)
+            return True
+        return False
+
+    def on_selection_changed(self, flowbox):
+        if self.updating_grid:
+            return
+        children = flowbox.get_selected_children()
+        new_child = children[0] if children else None
+        if self.selected_child is not None and self.selected_child is not new_child:
+            self.selected_child.remove_css_class("selected")
+        self.selected_child = new_child
+        if new_child is not None:
+            new_child.add_css_class("selected")
+            idx = new_child.get_index()
+            self.select_item(self.items[idx] if 0 <= idx < len(self.items) else None)
+        else:
+            self.select_item(None)
+
+    def selected_item(self):
+        return self.by_id.get(self.selected_id) if self.selected_id else None
+
+    # ------------------------------------------------------------------ #
+    # Vorschau
+    # ------------------------------------------------------------------ #
+    def select_item(self, item):
+        self.cancel_preview_timers()
+        new_id = item["id"] if item else ""
+        if new_id != self.selected_id:
+            if self.fetch_id and self.fetch_id != new_id:
+                self.cancel_fetch()
+            self.selected_id = new_id
+        if item is None:
+            self._update_preview_panel()
+            return
+        self._update_preview_panel()
+        self.schedule_preview_tick()
+        if self.settings.get("fullPreview", True) and not item["local"] and not item["hq"]:
+            self.schedule_hq(item)
+
+    def cancel_preview_timers(self):
+        if self.preview_timer:
+            GLib.source_remove(self.preview_timer)
+            self.preview_timer = 0
+        if self.hq_timer:
+            GLib.source_remove(self.hq_timer)
+            self.hq_timer = 0
+
+    def schedule_preview_tick(self):
+        if self.preview_timer:
+            GLib.source_remove(self.preview_timer)
+        sid = self.selected_id
+        if not sid:
+            self.preview_timer = 0
+            return
+        self.preview_timer = GLib.timeout_add(160, self._preview_tick, sid)
+
+    def _preview_tick(self, sid: str):
+        self.preview_timer = 0
+        if self.closed or self.applied or sid != self.selected_id:
+            return False
+        item = self.by_id.get(sid)
+        if item is None:
+            return False
+        path = item["local"] or item["hq"] or item["thumb"]
+        if path and os.path.exists(path):
+            self.desktop_preview(path)
+        return False
+
+    def schedule_hq(self, item, delay: int = 500):
+        if self.hq_timer:
+            GLib.source_remove(self.hq_timer)
+            self.hq_timer = 0
+        if not item or not self.settings.get("fullPreview", True):
+            return
+        if item["local"] or item["hq"]:
+            return
+        self.hq_timer = GLib.timeout_add(delay, self._hq_tick, item["id"])
+
+    def _hq_tick(self, item_id: str):
+        self.hq_timer = 0
+        if self.closed or self.applied or item_id != self.selected_id:
+            return False
+        item = self.by_id.get(item_id)
+        if item is None or item["local"] or item["hq"] or self.pending_download:
+            return False
+        self.start_fetch(item)
+        return False
+
+    def start_fetch(self, item: dict):
+        if self.fetch_proc is not None or self.pending_download:
+            return
+        if item["local"] or item["hq"] or not self.settings.get("fullPreview", True):
+            return
+        self.fetch_gen += 1
+        gen = self.fetch_gen
+        self.fetch_id = item["id"]
+        cmd = [
+            "python3",
+            "-I",
+            HELPER,
+            "fetch",
+            item["id"],
+            "--url",
+            item["full"],
+            "--width",
+            str(self.screen_w),
+        ]
+        self.fetch_proc = self.spawn(
+            cmd,
+            lambda msg: self._fetch_msg(gen, msg),
+            lambda err: self._fetch_done(gen, err),
+        )
+        self.update_tile(item["id"])
+        self._update_preview_panel()
+        self.update_status()
+
+    def _fetch_msg(self, gen: int, msg: dict):
+        if self.closed or gen != self.fetch_gen:
+            return
+        item = self.by_id.get(self.fetch_id)
+        if item is None:
+            return
+        if msg.get("type") == "preview" and msg.get("path"):
+            item["hq"] = msg["path"]
+            self.update_tile(item["id"])
+            if self.selected_id == item["id"]:
+                self._update_preview_panel()
+                if os.path.exists(msg["path"]):
+                    self.desktop_preview(msg["path"])
+
+    def _fetch_done(self, gen: int, _err):
+        if self.closed or gen != self.fetch_gen:
+            return
+        fid = self.fetch_id
+        self.fetch_proc = None
+        self.fetch_id = ""
+        if fid:
+            self.update_tile(fid)
+        if self.pending_download is not None:
+            pending = self.pending_download
+            self.pending_download = None
+            item = self.by_id.get(pending["id"])
+            if item is not None and not self.closed:
+                self.start_download(item, pending["apply"])
+                return
+        self._update_preview_panel()
+        self.update_status()
+
+    def cancel_fetch(self, force: bool = False):
+        if not force and self.pending_download and self.fetch_id == self.pending_download.get("id"):
+            return
+        self.fetch_gen += 1
+        fid = self.fetch_id
+        if self.fetch_proc is not None and self.fetch_proc.poll() is None:
+            try:
+                self.fetch_proc.terminate()
+            except OSError:
+                pass
+        self.fetch_proc = None
+        self.fetch_id = ""
+        if fid:
+            self.update_tile(fid)
+            self._update_preview_panel()
+            self.update_status()
+
+    def desktop_preview(self, path: str):
+        if self.closed or self.applied:
+            return
+        if self.preview_shown and self.shown_preview_path == path:
+            return
+        self.preview_shown = True
+        self.shown_preview_path = path
+        try:
+            subprocess.Popen(
+                [
+                    "awww",
+                    "img",
+                    path,
+                    "--transition-type",
+                    "any",
+                    "--transition-fps",
+                    "60",
+                    "--transition-duration",
+                    "0.35",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError:
+            pass
+
+    def _update_preview_panel(self):
+        item = self.selected_item()
+        sensitive = item is not None
+        self.btn_apply.set_sensitive(sensitive and not self.download_id)
+        self.btn_download.set_sensitive(sensitive and not self.download_id)
+        self.btn_browser.set_sensitive(sensitive)
+
+        if item is None:
+            self.preview_stack.set_visible_child_name("empty")
+            self.preview_empty_label.set_text("Treffer auswählen")
+            self.preview_current_path = ""
+            self.preview_res.set_text("—")
+            self.preview_meta.set_text("")
+            self.preview_id.set_text("")
+            self.preview_state.set_text("")
+            return
+
+        path = item.get("local") or item.get("hq") or item.get("thumb") or ""
+        if path and os.path.exists(path):
+            if path != self.preview_current_path:
+                self.preview_current_path = path
+                self.preview_pic.set_filename(path)
+            self.preview_stack.set_visible_child_name("image")
+        else:
+            self.preview_current_path = ""
+            self.preview_stack.set_visible_child_name("empty")
+            self.preview_empty_label.set_text("Vorschau lädt…" if (self.fetch_id == item["id"] or item["thumb"] == "") else "Keine Vorschau")
+
+        self.preview_res.set_text(item["resolution"] or "—")
+        size_mb = item["size"] / (1024 * 1024) if item.get("size") else 0
+        parts = [
+            f"♥ {compact(item['favorites'])}",
+            f"{compact(item['views'])} Aufrufe",
+        ]
+        if size_mb:
+            parts.append(f"{size_mb:.1f} MB".replace(".", ","))
+        self.preview_meta.set_text("  ·  ".join(parts))
+        self.preview_id.set_text(f"wallhaven.cc/w/{item['id']}")
+
+        if item.get("phase") == "downloading":
+            state = "Wird heruntergeladen…"
+        elif item.get("phase") == "error":
+            state = "Download fehlgeschlagen"
+        elif item.get("local"):
+            state = "Im Wallpaper-Ordner"
+        elif self.fetch_id == item["id"]:
+            state = "HQ-Vorschau lädt…"
+        elif item.get("hq"):
+            state = "HQ-Vorschau bereit"
+        else:
+            state = ""
+        self.preview_state.set_text(state)
+
+    # ------------------------------------------------------------------ #
+    # Herunterladen / Anwenden
+    # ------------------------------------------------------------------ #
+    def download_selected(self, apply: bool):
+        if self.closed or self.download_id:
+            return
+        item = self.selected_item()
+        if item is None:
+            return
+        if item["local"]:
+            if apply:
+                self.apply_wallpaper(item["local"])
+            else:
+                self.toast("Schon im Wallpaper-Ordner")
+            return
+        if item["phase"] == "downloading":
+            return
+        item["phase"] = "downloading"
+        self.update_tile(item["id"])
+        self._update_preview_panel()
+        self.update_status()
+        if self.fetch_id == item["id"] and self.fetch_proc is not None:
+            self.pending_download = {"id": item["id"], "apply": apply}
+            return
+        if self.fetch_proc is not None:
+            self.cancel_fetch(force=True)
+        self.start_download(item, apply)
+
+    def start_download(self, item: dict, apply: bool):
+        self.download_gen += 1
+        gen = self.download_gen
+        self.download_id = item["id"]
+        result = {"path": "", "error": ""}
+        cmd = [
+            "python3",
+            "-I",
+            HELPER,
+            "download",
+            item["id"],
+            "--url",
+            item["full"],
+            "--size",
+            f"{self.screen_w}x{self.screen_h}",
+        ]
+
+        def on_msg(msg: dict):
+            if gen != self.download_gen:
+                return
+            kind = msg.get("type")
+            if kind == "done":
+                result["path"] = msg.get("path") or ""
+            elif kind == "error":
+                result["error"] = msg.get("message") or "Download fehlgeschlagen"
+
+        def on_done(err: str | None):
+            if self.closed or gen != self.download_gen:
+                return
+            self.download_proc = None
+            self.download_id = ""
+            if not result["path"] and not result["error"]:
+                result["error"] = err or "Download fehlgeschlagen"
+            if result["path"]:
+                item["local"] = result["path"]
+                item["phase"] = ""
+                self.update_tile(item["id"])
+                self._update_preview_panel()
+                self.update_status()
+                if apply:
+                    self.apply_wallpaper(result["path"])
+                else:
+                    self.toast("Gespeichert: " + os.path.basename(result["path"]))
+            else:
+                item["phase"] = "error"
+                self.error = result["error"]
+                self.update_tile(item["id"])
+                self._update_preview_panel()
+                self.update_status()
+                self.toast(self.error)
+
+        self.download_proc = self.spawn(cmd, on_msg, on_done)
+
+    def apply_wallpaper(self, path: str):
+        if self.applied:
+            return
+        self.applied = True
+        self.cleanup_processes()
+        try:
+            subprocess.Popen(
+                [ui.script("rice-wall"), path],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            subprocess.Popen(
+                ["notify-send", "-a", "rice-wallhaven", "-i", path, "Wallpaper gesetzt", os.path.basename(path)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError:
+            pass
+        self.close()
+
+    def open_browser(self):
+        item = self.selected_item()
+        if item and item.get("url"):
+            try:
+                Gtk.UriLauncher.new(item["url"]).launch(self, None, None, None)
+            except Exception:
+                try:
+                    subprocess.Popen(["xdg-open", item["url"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except OSError:
+                    pass
+
+    def toast(self, message: str):
+        self.toasts.add_toast(Adw.Toast.new(message))
+
+    # ------------------------------------------------------------------ #
+    # Status / Leerzustand
+    # ------------------------------------------------------------------ #
+    def update_status(self):
+        if self.closed:
+            return
+        error_visible = False
+        if self.download_id:
+            text = "lädt herunter…"
+        elif self.fetch_id:
+            text = "HQ-Vorschau lädt…"
+        elif self.error and self.items:
+            text = self.error
+            error_visible = True
+        elif self.searching and self.items:
+            text = "lädt…"
+        elif self.answered and self.items:
+            pages = max(1, min(self.last_page, MAX_PAGES))
+            text = f"{self.total} Treffer · Seite {self.page} von {pages}"
+        elif self.searching:
+            text = "Suche auf wallhaven.cc…"
+        elif self.error:
+            text = ""
+        elif self.answered and not self.items:
+            text = ""
+        else:
+            text = ""
+        self.status_label.set_text(text)
+        if error_visible:
+            self.status_label.add_css_class("wh-error")
+        else:
+            self.status_label.remove_css_class("wh-error")
+
+    def update_view(self):
+        if self.closed:
+            return
+        if self.items:
+            self.stack.set_visible_child_name("results")
+            return
+        self.stack.set_visible_child_name("empty")
+        self.empty_label.remove_css_class("wh-error")
+        if self.searching:
+            self.empty_icon.set_visible(False)
+            self.empty_spinner.set_visible(True)
+            self.empty_label.set_text("Suche auf wallhaven.cc…")
+        elif self.error:
+            self.empty_icon.set_visible(True)
+            self.empty_spinner.set_visible(False)
+            self.empty_icon.set_from_icon_name("network-error-symbolic")
+            self.empty_label.set_text(self.error)
+            self.empty_label.add_css_class("wh-error")
+        elif self.answered:
+            self.empty_icon.set_visible(True)
+            self.empty_spinner.set_visible(False)
+            self.empty_icon.set_from_icon_name("edit-find-symbolic")
+            self.empty_label.set_text("Keine Treffer")
+        else:
+            self.empty_icon.set_visible(True)
+            self.empty_spinner.set_visible(False)
+            self.empty_icon.set_from_icon_name("edit-find-symbolic")
+            self.empty_label.set_text("Wallhaven durchsuchen…")
+
+    def update_more(self):
+        if self.closed:
+            return
+        visible = bool(self.items) and self.has_more()
+        self.more_btn.set_visible(visible)
+        if visible:
+            pages = max(1, min(self.last_page, MAX_PAGES))
+            self.more_btn.set_label(f"Mehr laden · Seite {self.page} von {pages}")
+            self.more_btn.set_sensitive(not self.busy and not self.searching)
+
+    # ------------------------------------------------------------------ #
+    # Prozesse
+    # ------------------------------------------------------------------ #
+    def spawn(self, cmd: list[str], on_msg, on_done):
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                bufsize=1,
+            )
+        except OSError as exc:
+            GLib.idle_add(lambda e=str(exc): (on_done(e), False)[1])
+            return None
+
+        def reader():
+            try:
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        msg = json.loads(line)
+                    except ValueError:
+                        continue
+                    GLib.idle_add(lambda m=msg: (on_msg(m), False)[1])
+            except (OSError, ValueError):
+                pass
+            finally:
+                try:
+                    proc.wait(timeout=2)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except OSError:
+                        pass
+                GLib.idle_add(lambda: (on_done(None), False)[1])
+
+        threading.Thread(target=reader, daemon=True).start()
+        return proc
+
+    def cleanup_processes(self):
+        self.stop_search()
+        self.search_gen += 1
+        self.cancel_fetch(force=True)
+        self.cancel_preview_timers()
+        self.download_gen += 1
+        if self.download_proc is not None and self.download_proc.poll() is None:
+            try:
+                self.download_proc.terminate()
+            except OSError:
+                pass
+        self.download_proc = None
+        self.download_id = ""
+
+    def on_close_request(self, *_args):
+        if self.closed:
+            return False
+        self.closed = True
+        if self.debounce:
+            GLib.source_remove(self.debounce)
+            self.debounce = 0
+        self.cleanup_processes()
+        if self.preview_shown and not self.applied:
+            orig = self.orig_wallpaper
+            if orig and os.path.exists(orig):
+                try:
+                    subprocess.Popen(
+                        [
+                            "awww",
+                            "img",
+                            orig,
+                            "--transition-type",
+                            "any",
+                            "--transition-fps",
+                            "60",
+                            "--transition-duration",
+                            "0.6",
+                        ],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        start_new_session=True,
+                    )
+                except OSError:
+                    pass
+        return False
+
+    # ------------------------------------------------------------------ #
+    # Tastenkürzel
+    # ------------------------------------------------------------------ #
+    def _shortcut_escape(self, *_args):
+        if self.filter_popover.get_visible():
+            self.filter_popover.popdown()
+        else:
+            self.close()
+        return True
+
+    def _shortcut_focus(self, *_args):
+        self.search_entry.grab_focus()
+        return True
+
+    def _shortcut_refresh(self, *_args):
+        self.force_search()
+        return True
+
+
+class WallhavenApp(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="de.benedikt.RiceWallhaven")
+        self.connect("activate", self.on_activate)
+        self.window = None
+
+    def on_activate(self, _app):
+        if self.window is None:
+            query = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else ""
+            self.window = WallhavenWindow(self, query)
+            self.window.present()
+            GLib.idle_add(self.window.startup)
+        else:
+            self.window.present()
+
+
+if __name__ == "__main__":
+    WallhavenApp().run(None)

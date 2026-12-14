@@ -208,8 +208,8 @@
     },
 
     "custom/power-profile": {
-        "exec": "~/.local/share/burner-rice/scripts/rice-power-profile get",
-        "interval": 15,
+        "exec": "~/.local/share/burner-rice/scripts/rice-power-profile bar",
+        "interval": 2,
         "tooltip": false,
         "on-click": "~/.local/share/burner-rice/scripts/rice-power-profile next"
     },

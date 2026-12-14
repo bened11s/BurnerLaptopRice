@@ -1,9 +1,20 @@
 #!/usr/bin/env bash
-# BurnerLaptopRice · Energieprofil (power-profiles-daemon)
-# get     -> "󰓅 performance" (für die waybar)
+# Cinder · Energieprofil
+# get     -> "<icon> <profil>" (für waybar)
+# bar     -> wie get, aber nur im Akkubetrieb (an Netz leer -> waybar blendet aus)
 # next    -> nächstes Profil (performance -> balanced -> power-saver -> …)
 # set X   -> performance|balanced|power-saver
+#
+# power-profiles-daemon kann auf diesem Laptop kein "performance" anbieten
+# (PlatformDriver: placeholder, amd_pstate fehlt). Dann übernimmt ein Fallback
+# direkt CPU-Governor und Boost; der Wunschzustand liegt in
+# $STATE/power-profile und wird bei get/bar automatisch wiederhergestellt.
 set -uo pipefail
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/burner-rice"
+STATE_FILE="$STATE_DIR/power-profile"
+DEFAULT_PROFILE="performance"
+BOOST_FILE="/sys/devices/system/cpu/cpufreq/boost"
 
 icon() {
 	case "$1" in
@@ -13,30 +24,177 @@ icon() {
 	esac
 }
 
-cur() {
-	powerprofilesctl get 2>/dev/null || echo unbekannt
+valid() {
+	case "$1" in performance|balanced|power-saver) return 0 ;; *) return 1 ;; esac
+}
+
+read_state() {
+	local p=""
+	[ -r "$STATE_FILE" ] && p=$(tr -d '[:space:]' <"$STATE_FILE" 2>/dev/null)
+	valid "$p" && printf '%s' "$p" || printf '%s' "$DEFAULT_PROFILE"
+}
+
+write_state() {
+	mkdir -p "$STATE_DIR" 2>/dev/null || true
+	printf '%s\n' "$1" >"$STATE_FILE" 2>/dev/null || true
+}
+
+# Läuft der Laptop gerade auf Akku? (0 = ja, 1 = nein)
+on_battery() {
+	if [ -n "${RICE_POWER_ON_BATTERY:-}" ]; then
+		[ "$RICE_POWER_ON_BATTERY" = 1 ] && return 0 || return 1
+	fi
+	local ac=1 bat=1 f type online status
+	for f in /sys/class/power_supply/*; do
+		[ -d "$f" ] || continue
+		type=$(cat "$f/type" 2>/dev/null || true)
+		if [ "$type" = "Battery" ]; then
+			status=$(cat "$f/status" 2>/dev/null || true)
+			[ "$status" = "Discharging" ] && bat=0
+		elif [ -r "$f/online" ]; then
+			online=$(cat "$f/online" 2>/dev/null || true)
+			[ "$online" = "1" ] && ac=0
+		fi
+	done
+	[ "$bat" -eq 0 ] && [ "$ac" -ne 0 ]
+}
+
+ppd_has_profile() {
+	command -v powerprofilesctl >/dev/null 2>&1 || return 1
+	powerprofilesctl list 2>/dev/null | grep -qE "^[[:space:]]*\*?[[:space:]]*$1:"
+}
+
+# Kann PPD alle drei Profile? Nur dann darf die CPU-Regelung dort bleiben.
+ppd_complete() {
+	ppd_has_profile performance && ppd_has_profile balanced && ppd_has_profile power-saver
+}
+
+desired_governor() {
+	case "$1" in
+		performance) printf 'performance' ;;
+		power-saver) printf 'powersave' ;;
+		*)
+			local f g
+			for f in /sys/devices/system/cpu/cpufreq/policy*/scaling_available_governors; do
+				[ -r "$f" ] || continue
+				g=$(cat "$f" 2>/dev/null || true)
+				case " $g " in
+					*" schedutil "*) printf 'schedutil'; return 0 ;;
+					*" conservative "*) printf 'conservative'; return 0 ;;
+				esac
+			done
+			printf 'schedutil'
+			;;
+	esac
+}
+
+desired_boost() {
+	case "$1" in power-saver) printf '0' ;; *) printf '1' ;; esac
+}
+
+cpu_matches() {
+	local p="$1" gov boost want_boost f got seen=0
+	gov=$(desired_governor "$p")
+	want_boost=$(desired_boost "$p")
+	for f in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
+		[ -r "$f" ] || continue
+		seen=1
+		got=$(cat "$f" 2>/dev/null || true)
+		[ "$got" = "$gov" ] || return 1
+	done
+	[ "$seen" -eq 1 ] || return 1
+	if [ -r "$BOOST_FILE" ]; then
+		boost=$(cat "$BOOST_FILE" 2>/dev/null || true)
+		[ "$boost" = "$want_boost" ] || return 1
+	fi
+	return 0
+}
+
+apply_cpu() {
+	local p="$1" gov boost
+	gov=$(desired_governor "$p")
+	boost=$(desired_boost "$p")
+	sudo -n sh -c '
+		gov=$1; boost=$2; rc=0
+		for f in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
+			[ -e "$f" ] || continue
+			printf "%s\n" "$gov" > "$f" 2>/dev/null || rc=1
+		done
+		if [ -e /sys/devices/system/cpu/cpufreq/boost ]; then
+			printf "%s\n" "$boost" > /sys/devices/system/cpu/cpufreq/boost 2>/dev/null || rc=1
+		fi
+		exit $rc
+	' sh "$gov" "$boost" >/dev/null 2>&1
+}
+
+profile_matches() {
+	local p="$1"
+	if ppd_complete; then
+		[ "$(powerprofilesctl get 2>/dev/null || true)" = "$p" ] && return 0
+		# PPD wird gleich gesetzt; nur bei Fehler erneut versuchen.
+		return 1
+	fi
+	cpu_matches "$p"
+}
+
+apply_profile() {
+	local p="$1"
+	valid "$p" || return 2
+	if ppd_has_profile "$p"; then
+		powerprofilesctl set "$p" >/dev/null 2>&1 || true
+	elif ppd_has_profile balanced; then
+		powerprofilesctl set balanced >/dev/null 2>&1 || true
+	fi
+	if ! ppd_complete; then
+		# PPD darf im Fallback nicht je nach Netzstecker dazwischenfunken.
+		if powerprofilesctl query-battery-aware 2>/dev/null | grep -q 'True'; then
+			powerprofilesctl configure-battery-aware --disable >/dev/null 2>&1 || true
+		fi
+		apply_cpu "$p" || true
+	fi
+	write_state "$p"
+}
+
+ensure_profile() {
+	local p="$1"
+	if [ ! -r "$STATE_FILE" ]; then
+		apply_profile "$p"
+	elif ! profile_matches "$p"; then
+		apply_profile "$p"
+	fi
+}
+
+show_get() {
+	local p
+	p=$(read_state)
+	ensure_profile "$p"
+	printf '%s %s\n' "$(icon "$p")" "$p"
 }
 
 case "${1:-get}" in
 	get)
-		p=$(cur)
-		printf '%s %s\n' "$(icon "$p")" "$p"
+		show_get
+		;;
+	bar)
+		on_battery && show_get
 		;;
 	next)
-		case "$(cur)" in
-			performance) powerprofilesctl set balanced ;;
-			balanced)    powerprofilesctl set power-saver ;;
-			*)           powerprofilesctl set performance ;;
+		cur=$(read_state)
+		case "$cur" in
+			performance) np=balanced ;;
+			balanced)    np=power-saver ;;
+			*)           np=performance ;;
 		esac
-		p=$(cur)
-		notify-send -a Rice -i preferences-system "Energieprofil" "$(icon "$p")  $p"
+		apply_profile "$np"
+		notify-send -a Rice -i preferences-system "Energieprofil" "$(icon "$np")  $np" 2>/dev/null || true
 		;;
 	set)
 		[ -n "${2:-}" ] || { echo "usage: rice-power-profile set performance|balanced|power-saver" >&2; exit 2; }
-		powerprofilesctl set "$2" || exit 1
+		valid "$2" || { echo "unbekanntes Profil: $2" >&2; exit 2; }
+		apply_profile "$2"
 		;;
 	*)
-		echo "usage: rice-power-profile [get|next|set <profil>]" >&2
+		echo "usage: rice-power-profile [get|bar|next|set <profil>]" >&2
 		exit 2
 		;;
 esac

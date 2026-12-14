@@ -4,6 +4,7 @@
 #   rice-monitors list            gespeicherte Profile
 #   rice-monitors save <Name>     aktuelle Anordnung speichern
 #   rice-monitors apply <Name>    Profil anwenden
+#   rice-monitors set             eigene Anordnung als JSON von stdin anwenden
 #   rice-monitors next            nächstes Profil durchschalten
 #   rice-monitors delete <Name>   Profil löschen
 #   rice-monitors rearm [Output]  Output hart neu aufbauen (Bild eingefroren,
@@ -49,19 +50,21 @@ cmd_save() {
 	echo "Profil gespeichert: $name"
 }
 
-cmd_apply() {
-	local name=${1:-} json focus
-	[ -n "$name" ] || die "Name fehlt: rice-monitors apply <Name>"
-	json=$(jq -c --arg n "$name" '.[$n] // empty' "$PROFILES")
-	[ -n "$json" ] || die "Profil '$name' gibt es nicht"
+apply_json() {
+	local json=$1 label=$2 focus code=""
 	focus=$(current_focus)
 	jq -e --arg f "$focus" 'any(.[]; .name == $f and (.disabled | not))' <<<"$json" >/dev/null ||
-		die "Profil '$name' würde den aktiven Monitor '$focus' abschalten – abgebrochen."
+		die "Anordnung '$label' würde den aktiven Monitor '$focus' abschalten – abgebrochen."
 
-	local code=""
+	# Erst aktive Outputs mit Position/Modus, dann ausgeschaltete.
 	while IFS=$'\t' read -r mon mode x y scale transform; do
+		[ -n "$mon" ] || continue
 		code+="hl.monitor({output=\"$mon\", mode=\"$mode\", position=\"${x}x${y}\", scale=$scale, transform=$transform}); "
 	done < <(jq -r '.[] | select(.disabled | not) | [.name, .mode, .x, .y, .scale, .transform] | @tsv' <<<"$json")
+	while read -r mon; do
+		[ -n "$mon" ] || continue
+		code+="hl.monitor({output=\"$mon\", disabled=true}); "
+	done < <(jq -r '.[] | select(.disabled == true) | .name' <<<"$json")
 
 	local before after log changed
 	before=$(hyprctl -j monitors all)
@@ -72,6 +75,26 @@ cmd_apply() {
 	# immer von selbst. Kurz warten, dann Wallpaper neu setzen und die
 	# Leiste auf die neuen Outputs schieben.
 	sleep 0.8
+
+	# Hyprland lehnt eine Position ab, wenn sie im Moment der Regel noch von
+	# einem anderen Monitor belegt ist (und ordnet den Output dann woanders
+	# hin). Deshalb prüfen: stimmt die Anordnung nicht, alle aktiven Outputs
+	# kurz auf Parkplätze legen und die Zielpositionen danach neu setzen.
+	local want actual
+	want=$(jq -r '.[] | select(.disabled | not) | "\(.name) \(.x) \(.y)"' <<<"$json" | sort)
+	actual=$(hyprctl -j monitors all | jq -r '.[] | select(.disabled | not) | "\(.name) \(.x) \(.y)"' | sort)
+	if [ "$want" != "$actual" ]; then
+		local code_park="" i=0
+		while IFS=$'\t' read -r mon mode scale transform; do
+			[ -n "$mon" ] || continue
+			code_park+="hl.monitor({output=\"$mon\", mode=\"$mode\", position=\"0x$((5000 + i * 2500))\", scale=$scale, transform=$transform}); "
+			i=$((i + 1))
+		done < <(jq -r '.[] | select(.disabled | not) | [.name, .mode, .scale, .transform] | @tsv' <<<"$json")
+		hyprctl eval "$code_park" >/dev/null 2>&1 || true
+		sleep 0.8
+		hyprctl eval "$code" >/dev/null 2>&1 || true
+		sleep 0.8
+	fi
 
 	# Outputs, deren Auflösung/Rotation sich geändert hat, einmal hart neu
 	# aufbauen (disable -> enable). Sonst bleibt ein Output gelegentlich
@@ -90,7 +113,8 @@ cmd_apply() {
 	while read -r mon; do
 		[ -n "$mon" ] || continue
 		IFS=$'\t' read -r mode scale transform < <(
-			jq -r --arg n "$mon" '.[$n] | [.mode, .scale, .transform] | @tsv' "$PROFILES")
+			jq -r --arg n "$mon" '.[] | select(.name == $n) | [.mode, .scale, .transform] | @tsv' <<<"$json")
+		[ -n "$mode" ] || continue
 		hyprctl eval "hl.monitor({output=\"$mon\", disabled=true})" >/dev/null 2>&1 || true
 		sleep 0.3
 		hyprctl eval "hl.monitor({output=\"$mon\", disabled=false, mode=\"$mode\", scale=$scale, transform=$transform})" >/dev/null 2>&1 || true
@@ -108,8 +132,35 @@ cmd_apply() {
 	fi
 	"$RICE_DIR/scripts/rice-waybar" restart >/dev/null 2>&1 || true
 
-	notify-send -a "Monitore" -i video-display "Profil: $name" 2>/dev/null || true
-	echo "Profil aktiv: $name"
+	# Nach dem Neuaufbau können die Config-Regeln aus monitors.lua (Haupt-Rice)
+	# wieder greifen. Zielpositionen deshalb ein letztes Mal setzen, falls sie
+	# nicht mehr stimmen.
+	sleep 0.4
+	actual=$(hyprctl -j monitors all | jq -r '.[] | select(.disabled | not) | "\(.name) \(.x) \(.y)"' | sort)
+	if [ "$want" != "$actual" ]; then
+		hyprctl eval "$code" >/dev/null 2>&1 || true
+		sleep 0.6
+	fi
+
+	notify-send -a "Monitore" -i video-display "Anordnung: $label" 2>/dev/null || true
+	echo "Profil aktiv: $label"
+}
+
+cmd_apply() {
+	local name=${1:-} json
+	[ -n "$name" ] || die "Name fehlt: rice-monitors apply <Name>"
+	json=$(jq -c --arg n "$name" '.[$n] // empty' "$PROFILES")
+	[ -n "$json" ] || die "Profil '$name' gibt es nicht"
+	apply_json "$json" "$name"
+}
+
+cmd_set() {
+	# Eigene Anordnung (gleiches Format wie ein Profil-Eintrag) direkt anwenden,
+	# z. B. aus dem Einstellungsfenster: ... | rice-monitors set
+	local json
+	json=$(jq -c '.' 2>/dev/null) || die "ungültige JSON-Eingabe"
+	[ "$(jq 'length' <<<"$json" 2>/dev/null || echo 0)" -gt 0 ] || die "keine Monitore in der Anordnung"
+	apply_json "$json" "eigene Anordnung"
 }
 
 cmd_next() {
@@ -169,12 +220,15 @@ cmd_auto() {
 	# Koordinaten), landen Fenster sonst außerhalb des sichtbaren Bereichs.
 	# Eine Wildcard-Regel ("output = ''") schiebt bestehende Outputs nicht
 	# mehr, deshalb wird jeder Output einzeln gesetzt.
-	local code="" x=0 name w h scale transform disabled
+	local code="" x=0 name w h scale transform disabled logical
 	while read -r name w h scale transform disabled; do
 		[ -n "$name" ] || continue
 		[ "$disabled" = "true" ] && continue
 		code+="hl.monitor({output=\"$name\", mode=\"preferred\", position=\"${x}x0\", scale=$scale, transform=$transform}); "
-		x=$(( x + w ))
+		# Hochkant (transform 1/3) tauscht Breite und Höhe; Positionen rechnet
+		# Hyprland in logischen Pixeln (physische Breite / Skalierung).
+		if [ "$transform" = "1" ] || [ "$transform" = "3" ]; then logical=$h; else logical=$w; fi
+		x=$(awk -v x="$x" -v l="$logical" -v s="$scale" 'BEGIN { printf "%d", x + l / s }')
 	done < <(hyprctl -j monitors all | jq -r '.[] | "\(.name) \(.width) \(.height) \(.scale) \(.transform) \(.disabled // false)"')
 	[ -n "$code" ] || die "keine aktiven Outputs gefunden"
 	hyprctl eval "$code" >/dev/null 2>&1 || true
@@ -194,9 +248,10 @@ case "${1:-}" in
 	list) cmd_list ;;
 	save) shift; cmd_save "$@" ;;
 	apply) shift; cmd_apply "$@" ;;
+	set) cmd_set ;;
 	next) cmd_next ;;
 	rearm) shift; cmd_rearm "$@" ;;
 	auto) cmd_auto ;;
 	delete) shift; cmd_delete "$@" ;;
-	*) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
+	*) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

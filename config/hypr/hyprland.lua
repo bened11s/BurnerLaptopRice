@@ -78,7 +78,52 @@ local function read_drm_connectors()
 	return internal, external, true
 end
 
-local function apply_monitors()
+-- Live-Zustand der Outputs (auch deaktivierte): Name -> { description, enabled }.
+local function monitor_map()
+	local map = {}
+	local ok_mons, mons = pcall(hl.get_monitors, { all = true })
+	if ok_mons and type(mons) == "table" then
+		for _, mon in ipairs(mons) do
+			local ok_fields, name, desc, enabled = pcall(function()
+				return mon.name, mon.description, mon.enabled
+			end)
+			if ok_fields and name then
+				map[name] = { description = desc, enabled = enabled }
+			end
+		end
+	end
+	return map
+end
+
+local function monitor_active(map, port)
+	local info = map[port]
+	return info ~= nil and info.enabled ~= false
+end
+
+local function internal_in_list(port)
+	if port:match("^eDP%-") or port:match("^LVDS%-") or port:match("^DSI%-") then
+		return true
+	end
+	return false
+end
+
+local function resolve_port(output, live)
+	if output:sub(1, 5) == "desc:" then
+		local want = output:sub(6)
+		for name, info in pairs(live) do
+			if info.description == want then return name end
+		end
+		return output
+	end
+	return output
+end
+
+local apply_monitors
+apply_monitors = function(force)
+	local internal, external, scanned = read_drm_connectors()
+	local has_external = scanned and #external > 0
+	local has_internal = scanned and #internal > 0
+
 	if not has_mon_setup then
 		hl.monitor({
 			output = "",
@@ -86,73 +131,118 @@ local function apply_monitors()
 			position = "auto",
 			scale = 1,
 		})
+		if has_internal then
+			for _, p in ipairs(internal) do
+				if has_external then
+					hl.monitor({ output = p, disabled = true })
+				else
+					hl.monitor({ output = p, disabled = false, mode = "preferred", position = "0x0", scale = 1 })
+				end
+			end
+		end
 		return
 	end
 
-	local internal, external, scanned = read_drm_connectors()
-	if scanned and #internal > 0 and #external == 0 then
-		-- monitors.lua kommt von der Haupt-Rice und kann ein Docked-Profil mit
-		-- disabled=true fuer den Laptop-Bildschirm enthalten. Ohne externen
-		-- Monitor wuerde dann der letzte echte Output ausgehen und Hyprland nur
-		-- noch einen Headless-FALLBACK anlegen. Deshalb interne Panels hier
-		-- zwangsweise aktiv lassen (inkl. Ersatzwerten, falls Felder fehlen).
-		local desc_to_port = {}
-		local ok_mons, mons = pcall(hl.get_monitors, { all = true })
-		if ok_mons and type(mons) == "table" then
-			for _, mon in ipairs(mons) do
-				local ok_fields, name, desc = pcall(function() return mon.name, mon.description end)
-				if ok_fields and name and desc then desc_to_port[desc] = name end
-			end
-		end
+	if not scanned or not has_internal then
+		mon_mod.apply()
+		return
+	end
 
+	local live = monitor_map()
+
+	-- Nichts zu tun, wenn der gewuenschte Zustand schon steht. Das verhindert
+	-- auch Rueckkopplung durch die monitor.added/removed-Ereignisse, die das
+	-- Aus-/Einschalten des internen Panels selbst ausloest.
+	if not force then
+		if has_external then
+			local all_off = true
+			for _, p in ipairs(internal) do
+				if monitor_active(live, p) then all_off = false break end
+			end
+			if all_off then return end
+		else
+			local all_on = true
+			for _, p in ipairs(internal) do
+				if not monitor_active(live, p) then all_on = false break end
+			end
+			if all_on then return end
+		end
+	end
+
+	if has_external then
+		-- Externer Bildschirm (Dock/HDMI/DP/DVI) angeschlossen: Laptop-Panel
+		-- aus. Die Regeln in monitors.lua werden dabei auf disabled=true
+		-- gesetzt, damit auch ein spaeteres mon_mod.apply() es aus laesst.
 		for _, m in ipairs(mon_mod.list or {}) do
 			if type(m) == "table" and type(m.output) == "string" then
-				local port = m.output
-				if port:sub(1, 5) == "desc:" then
-					port = desc_to_port[port:sub(6)] or port
-				end
-				for _, p in ipairs(internal) do
-					if port == p then
-						m.output = p
-						if m.disabled == true then
-							m.disabled = false
-							m.mode = m.mode or "preferred"
-							m.scale = m.scale or 1
-						end
-						-- Positionen aus monitors.lua sind relativ zum
-						-- Mehrschirm-Aufbau (eDP-1 steht dort z. B. links
-						-- vom HP-Monitor, x = -1817). Allein angeschlossen
-						-- waere der Laptop-Bildschirm damit selbst
-						-- ausserhalb des sichtbaren Bereichs.
-						m.position = "0x0"
-						break
-					end
+				local port = resolve_port(m.output, live)
+				if internal_in_list(port) then
+					m.output = port
+					m.disabled = true
 				end
 			end
 		end
 
 		mon_mod.apply()
-		-- Falls die interne Regel nur per desc:... vorlag und live nicht griff,
-		-- den tatsaechlichen Portnamen zusaetzlich explizit aktivieren.
+
+		-- Nachfassen, falls die Regel (z. B. desc:...) nicht griff.
+		local after = monitor_map()
 		for _, p in ipairs(internal) do
-			local covered = false
-			for _, m in ipairs(mon_mod.list or {}) do
-				if type(m) == "table" and m.output == p then covered = true break end
-			end
-			if not covered then
-				hl.monitor({ output = p, disabled = false, mode = "preferred", position = "0x0", scale = 1 })
+			if monitor_active(after, p) then
+				hl.monitor({ output = p, disabled = true })
 			end
 		end
 	else
+		-- Kein externer Bildschirm mehr: Laptop-Panel sofort wieder an und
+		-- allein auf 0x0, weil die Position in monitors.lua relativ zum
+		-- Mehrschirm-Aufbau ist (eDP-1 dort z. B. x = -1817) und der Laptop
+		-- sonst ausserhalb des sichtbaren Bereichs laege.
+		local covered = {}
+		for _, m in ipairs(mon_mod.list or {}) do
+			if type(m) == "table" and type(m.output) == "string" then
+				local port = resolve_port(m.output, live)
+				if internal_in_list(port) then
+					m.output = port
+					m.disabled = false
+					m.mode = m.mode or "preferred"
+					m.scale = m.scale or 1
+					m.position = "0x0"
+					covered[port] = true
+				end
+			end
+		end
+
 		mon_mod.apply()
+
+		local after = monitor_map()
+		for _, p in ipairs(internal) do
+			if not covered[p] or not monitor_active(after, p) then
+				hl.monitor({ output = p, disabled = false, mode = "preferred", position = "0x0", scale = 1 })
+			end
+		end
 	end
 end
 
-apply_monitors()
+-- Fuer den Waechter rice-display-auto (hyprctl eval "rice_apply_monitors(true)").
+function rice_apply_monitors(force)
+	apply_monitors(force == true)
+end
 
--- Externen Bildschirm im Betrieb abgesteckt: Regel erneut anwenden, damit der
--- Laptop nicht mit deaktiviertem Panel und Headless-FALLBACK zurueckbleibt.
-hl.on("monitor.removed", apply_monitors)
+apply_monitors(true)
+
+-- Beim An- und Abstecken eines externen Bildschirms sofort reagieren.
+local monitor_timer = 0
+local function apply_monitors_soon()
+	monitor_timer = monitor_timer + 1
+	local generation = monitor_timer
+	hl.timer(function()
+		if generation ~= monitor_timer then return end
+		apply_monitors(false)
+	end, { timeout = 150, type = "oneshot" })
+end
+
+hl.on("monitor.added", apply_monitors_soon)
+hl.on("monitor.removed", apply_monitors_soon)
 
 -- ---------------------------------------------------------------------------
 -- Look & Feel

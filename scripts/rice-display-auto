@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  rice-display-auto – externen Monitor erkennen, Laptop-Panel schalten
+#
+#  Wunschzustand kommt aus den DRM-Anschluessen (wie hyprland.lua):
+#    externer Monitor angeschlossen (Dock/HDMI/DP/DVI) -> eDP aus
+#    kein externer Monitor mehr                         -> eDP sofort an
+#
+#  Hyprland reagiert schon per monitor.added/removed; dieser Waechter prueft
+#  zusaetzlich alle 0,25 s (Sysfs-Ereignis kann minimal nachlaufen) und
+#  stoesst bei Abweichung rice_apply_monitors(true) an.
+#  Gestartet von rice-switch als transiente Unit burner-display-auto.
+# ===========================================================================
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+STATE="$HOME/.local/state/burner-rice"
+DRM_ROOT="${RICE_DISPLAY_DRM:-/sys/class/drm}"
+INTERVAL="${INTERVAL:-0.25}"
+LOG="$STATE/display-auto.log"
+
+mkdir -p "$STATE"
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG"; }
+
+is_internal() {
+	case "$1" in
+		eDP-*|LVDS-*|DSI-*) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+last_state=""
+last_apply=0
+
+log "gestartet (Intervall ${INTERVAL}s)"
+while :; do
+	internal=()
+	external=0
+	scanned=0
+	for f in "$DRM_ROOT"/card*-*/status; do
+		[ -r "$f" ] || continue
+		scanned=1
+		[ "$(cat "$f" 2>/dev/null)" = "connected" ] || continue
+		base=${f%/status}
+		base=${base##*/}
+		port=${base#*-}
+		if is_internal "$port"; then
+			internal+=("$port")
+		elif [ "$port" != "Writeback" ] && [ "$port" != "writeback" ]; then
+			external=$((external + 1))
+		fi
+	done
+
+	if [ "$scanned" -eq 1 ] && [ "${#internal[@]}" -gt 0 ]; then
+		if [ "$external" -gt 0 ]; then
+			desired="off"
+		else
+			desired="on"
+		fi
+
+		monitors=$(hyprctl -j monitors all 2>/dev/null) || monitors=""
+		if [ -n "$monitors" ]; then
+			mismatch=0
+			for p in "${internal[@]}"; do
+				disabled=$(printf '%s' "$monitors" | jq -r --arg n "$p" \
+					'.[] | select(.name == $n) | .disabled' 2>/dev/null | head -n 1)
+				if [ "$desired" = "on" ]; then
+					[ "$disabled" = "false" ] || mismatch=1
+				else
+					[ "$disabled" = "false" ] && mismatch=1
+				fi
+			done
+
+			if [ "$mismatch" -eq 1 ]; then
+				now=$(date +%s)
+				if [ "$desired" != "$last_state" ] || [ $((now - last_apply)) -ge 5 ]; then
+					last_state="$desired"
+					last_apply=$now
+					if [ "$desired" = "off" ]; then
+						log "externer Monitor erkannt -> Laptop-Panel aus"
+					else
+						log "kein externer Monitor -> Laptop-Panel an"
+					fi
+					timeout 5 hyprctl eval 'rice_apply_monitors(true)' >/dev/null 2>&1 || \
+						log "rice_apply_monitors(true) fehlgeschlagen"
+				fi
+			else
+				last_state=""
+			fi
+		fi
+	else
+		last_state=""
+	fi
+
+	sleep "$INTERVAL"
+done

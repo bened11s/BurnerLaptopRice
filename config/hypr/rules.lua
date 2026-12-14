@@ -32,6 +32,14 @@ hl.window_rule({
 	opacity = "1.0 1.0 override"
 })
 
+hl.window_rule({
+	match = { class = "^de\\.benedikt\\.RiceWallhaven$" },
+	float = true,
+	size = "92% 88%",
+	center = true,
+	opacity = "1.0 1.0 override"
+})
+
 -- Chat und Musik
 hl.window_rule({ match = { class = "^(discord|vesktop|org.telegram.desktop)$" }, opacity = "0.85 0.7 override" })
 hl.window_rule({ match = { class = "^Spotify$" }, opacity = "0.8 0.6 override" })

@@ -1,5 +1,21 @@
 # Änderungen
 
+## v1.5.0
+
+- **Anordnung der Monitore im Einstellungsfenster ändern**: Seite *Monitore* zeigt
+  jeden Bildschirm mit Auflösung, Position und Nummer; mit ◀ ▶ verschieben,
+  Drehung (0°/90°/180°/270°), Skalierung und Ein/Aus-Schalter – jede Änderung
+  wird sofort angewendet.
+- `rice-monitors set` (eigene Anordnung als JSON von stdin) als Backend;
+  `apply`/`set` prüfen jetzt nach dem Anwenden, ob Hyprland die Zielpositionen
+  übernommen hat, parken die Outputs bei Bedarf kurz und setzen sie danach
+  final (Hyprland lehnt Positionen ab, die im Moment belegt sind) – außerdem
+  wird die Anordnung nach dem Neuaufbau (Rotation) erneut gesetzt.
+- `rice-monitors auto` rechnet Hochkant-Monitore (transform 1/3) jetzt mit der
+  logischen Breite statt der physischen – keine Lücke mehr.
+- Profil-Auswahl im Fenster liest die Profile direkt aus `monitor-profiles.json`
+  (vorher blieb die Liste leer).
+
 ## v1.4.3
 
 - Rofi-Menüs: Eingabefeld und Abstände haben jetzt feste Farben (surface_container_high

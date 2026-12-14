@@ -38,6 +38,7 @@ BAR_DEFAULT = {
     "media": True,
     "tray": True,
     "notify": True,
+    "power": True,
     "clock12": False,
 }
 
@@ -847,15 +848,67 @@ class SettingsWindow(Gtk.ApplicationWindow):
 
     # -- Monitore ----------------------------------------------------------- #
     def profiles(self):
-        names = []
-        text = out(f"{script('rice-monitors')} list 2>/dev/null")
-        for line in text.splitlines():
-            match = re.match(r"\s*\*?\s*\d+\s+(.+)$", line)
-            if match:
-                name = re.sub(r"\s+\(\d+ Anschl(ü|u)ss(e|en)\)\s*$", "", match.group(1)).strip()
-                if name:
-                    names.append(name)
-        return names
+        try:
+            with open(os.path.join(STATE, "monitor-profiles.json"), encoding="utf-8") as fh:
+                data = json.load(fh)
+            return list(data.keys()) if isinstance(data, dict) else []
+        except (OSError, ValueError):
+            return []
+
+    # -- Monitore: live anordnen ------------------------------------------- #
+    def live_monitors(self):
+        try:
+            mons = json.loads(out("hyprctl -j monitors all") or "[]")
+        except ValueError:
+            return []
+        result = []
+        for m in mons:
+            result.append({
+                "name": str(m.get("name", "?")),
+                "width": int(m.get("width", 0)),
+                "height": int(m.get("height", 0)),
+                "refresh": round(float(m.get("refreshRate", 60.0)), 2),
+                "x": int(m.get("x", 0)),
+                "y": int(m.get("y", 0)),
+                "scale": float(m.get("scale", 1.0)),
+                "transform": int(m.get("transform", 0)),
+                "disabled": bool(m.get("disabled", False)),
+                "focused": bool(m.get("focused", False)),
+            })
+        active = sorted([m for m in result if not m["disabled"]], key=lambda m: (m["x"], m["y"]))
+        return active + [m for m in result if m["disabled"]]
+
+    def apply_layout(self, mons):
+        """Reihenfolge -> Positionen (nebeneinander ab 0,0), dann an Hyprland."""
+        items = []
+        x = 0
+        for m in mons:
+            disabled = bool(m["disabled"])
+            item = {
+                "name": m["name"],
+                "mode": f"{m['width']}x{m['height']}@{m['refresh']:g}",
+                "x": m["x"] if disabled else x,
+                "y": 0,
+                "scale": m["scale"],
+                "transform": m["transform"],
+                "disabled": disabled,
+            }
+            if not disabled:
+                logical = m["height"] if m["transform"] in (1, 3) else m["width"]
+                x += max(1, round(logical / m["scale"]))
+            items.append(item)
+        try:
+            res = subprocess.run([script("rice-monitors"), "set"], input=json.dumps(items),
+                                 capture_output=True, text=True, timeout=45)
+        except Exception as exc:  # noqa: BLE001
+            self.toast(f"Anordnung fehlgeschlagen: {exc}")
+            return
+        if res.returncode == 0:
+            self.toast("Anordnung angewendet")
+        else:
+            lines = (res.stderr or res.stdout).strip().splitlines()
+            self.toast(lines[-1] if lines else "Anordnung fehlgeschlagen")
+        GLib.timeout_add(700, self._delayed_refresh)
 
     def page_monitore(self):
         names = self.profiles()
@@ -878,8 +931,96 @@ class SettingsWindow(Gtk.ApplicationWindow):
                 return
             self.action(f"{script('rice-monitors')} save '{name}'", f"Profil {name} gespeichert")
 
+        live = self.live_monitors()
+        active_count = sum(1 for m in live if not m["disabled"])
+
+        def move(idx, delta):
+            target = idx + delta
+            if target < 0 or target >= active_count:
+                return
+            mons = [dict(m) for m in live]
+            mons[idx], mons[target] = mons[target], mons[idx]
+            self.apply_layout(mons)
+
+        def rotate(idx, value):
+            mons = [dict(m) for m in live]
+            mons[idx]["transform"] = int(value) % 4
+            self.apply_layout(mons)
+
+        def rescale(idx, value):
+            mons = [dict(m) for m in live]
+            mons[idx]["scale"] = float(value)
+            self.apply_layout(mons)
+
+        def switch_monitor(idx, enabled):
+            mons = [dict(m) for m in live]
+            if not enabled and mons[idx]["focused"]:
+                self.toast("Der aktive Bildschirm kann nicht abgeschaltet werden")
+                GLib.timeout_add(300, self._delayed_refresh)
+                return
+            mons[idx]["disabled"] = not enabled
+            self.apply_layout(mons)
+
+        layout_rows = []
+        for idx, m in enumerate(live):
+            controls = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            controls.set_valign(Gtk.Align.CENTER)
+
+            left = pill("◀", lambda i=idx: move(i, -1))
+            right = pill("▶", lambda i=idx: move(i, 1))
+            left.set_tooltip_text("Nach links schieben")
+            right.set_tooltip_text("Nach rechts schieben")
+            if m["disabled"] or idx == 0:
+                left.set_sensitive(False)
+            if m["disabled"] or idx + 1 >= active_count:
+                right.set_sensitive(False)
+            controls.append(left)
+            controls.append(right)
+
+            rot = Gtk.DropDown.new_from_strings(["0°", "90°", "180°", "270°"])
+            rot.set_selected(m["transform"] % 4)
+            rot.set_tooltip_text("Drehung")
+            rot.connect("notify::selected", lambda d, _p, i=idx: rotate(i, d.get_selected()))
+            controls.append(rot)
+
+            vals = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
+            if all(abs(v - m["scale"]) > 0.001 for v in vals):
+                vals.append(m["scale"])
+                vals.sort()
+            labels = [f"{v:.2f}" if abs(v - round(v)) < 1e-9 else f"{v:g}" for v in vals]
+            scl = Gtk.DropDown.new_from_strings(labels)
+            scl.set_selected(min(range(len(vals)), key=lambda i: abs(vals[i] - m["scale"])))
+            scl.set_tooltip_text("Skalierung")
+            scl.connect("notify::selected", lambda d, _p, i=idx, v=vals: rescale(i, v[d.get_selected()]))
+            controls.append(scl)
+
+            sw = Gtk.Switch(active=not m["disabled"])
+            sw.set_valign(Gtk.Align.CENTER)
+            sw.connect("notify::active", lambda w, _p, i=idx: switch_monitor(i, w.get_active()))
+            controls.append(sw)
+
+            mode_txt = f"{m['width']}×{m['height']} @ {m['refresh']:g} Hz"
+            if m["disabled"]:
+                sub = f"ausgeschaltet · {mode_txt}"
+            else:
+                sub = f"{idx + 1}. · {mode_txt} · Position {m['x']},{m['y']}"
+            if m["focused"]:
+                sub += " · aktiv"
+            layout_rows.append(card_row(m["name"], sub, controls))
+
+        layout_group = card(*layout_rows) if layout_rows else card(
+            card_row("Keine Bildschirme gefunden", "hyprctl liefert keine Monitore", None)
+        )
+
         return page_body(
             text_label("Monitore", "page-title"),
+            group("Anordnung"),
+            card(card_row(
+                "Anordnung ändern",
+                "Mit ◀ ▶ verschieben, Drehung und Skalierung wirken sofort",
+                None,
+            )),
+            layout_group,
             group("Profile"),
             card(
                 card_row("Profil anwenden", "Anordnung, Auflösung und Drehung laden", dropdown),

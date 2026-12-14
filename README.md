@@ -31,7 +31,7 @@ Hyprland 0.57+**.
 | **Screenshots** | Overlay (Quickshell) mit eingefrorenem Bild: Bereich ziehen, Fenster anklicken oder Monitor; `C` kopieren, `S` speichern, `E` swappy, `T` Text (OCR), `Q` QR-Code, `R` aufnehmen; `Print` nimmt den fokussierten Monitor auf (`~/Bilder/Screenshots`) |
 | **Emoji** | Picker aus der Unicode-Datenbank (`SUPER + Period`), Auswahl in der Zwischenablage |
 | **Tastenkürzel** | durchsuchbare Übersicht der aktiven Binds (`SUPER + K`) |
-| **Monitore** | Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
+| **Monitore** | Anordnung im Fenster ändern (◀ ▶ verschieben, Drehung, Skalierung, Ein/Aus – wirkt sofort), Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
 | **Einstellungen** | GTK-Fenster (`SUPER + SHIFT + G`): Seitenleiste mit Suche, Karten mit Schaltern und Reglern – Wallpaper, Darstellung, Leiste, Benachrichtigungen, Monitore, System, Sitzung |
 | **Darstellung** | Rundung, Deckkraft, Schriftgröße/-stärke der Leiste – `rice-appearance`, schreibt `waybar/style.css` aus `style.css.in` |
 | **Leiste** | Module einzeln an/aus (CPU/GPU/RAM, Medien, Tray, Glocke, 12-h-Uhr) – `rice-bar`, Zustand in `$STATE/bar.json` |
