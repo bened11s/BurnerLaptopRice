@@ -61,6 +61,9 @@ start_burner_apps() {
 		"$RICE_DIR/scripts/rice-wall" --restore >/dev/null 2>&1
 	fi
 
+	# Workspace-Gruppen pro Monitor in die Leisten-Config schreiben
+	"$RICE_DIR/scripts/rice-bar" render >/dev/null 2>&1 || true
+
 	if ! pgrep -x waybar >/dev/null; then
 		nohup waybar -c "$WB/config.jsonc" -s "$WB/style.css" >"$STATE/waybar.log" 2>&1 &
 	fi

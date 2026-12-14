@@ -50,9 +50,9 @@ SUPER + Pfeile                   Fokus
 SUPER + SHIFT + Pfeile           Fenster verschieben
 CTRL + SUPER + Pfeile            Monitor wechseln
 SUPER + Mausrad                  Workspace wechseln
-SUPER + 1 … 0                    Workspace
-SUPER + SHIFT + 1 … 0            Fenster auf Workspace
-SUPER + ALT + 1 … 5              Fenster auf Workspace (Gruppe)
+SUPER + 1 … 5                    Workspace 1–5 des fokussierten Monitors
+SUPER + SHIFT + 1 … 5            Fenster auf lokalen Workspace
+SUPER + ALT + 1 … 5              Fenster auf lokalen Workspace
 SUPER + ALT + S                  Ins Scratchpad verschieben
 EOF
 }

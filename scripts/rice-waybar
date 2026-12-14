@@ -8,6 +8,8 @@ mkdir -p "$STATE"
 
 start() {
 	pgrep -x waybar >/dev/null && return 0
+	# Workspace-Gruppen (pro Monitor) in die Config schreiben, bevor waybar liest
+	"$RICE_DIR/scripts/rice-bar" render >/dev/null 2>&1 || true
 	nohup waybar -c "$RICE_DIR/config/waybar/config.jsonc" -s "$RICE_DIR/config/waybar/style.css" \
 		>"$STATE/waybar.log" 2>&1 &
 }

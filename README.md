@@ -16,7 +16,7 @@ Hyprland 0.57+**.
 | **Hyprland** | `config/hypr/hyprland.lua` + `rules.lua` + `keybinds.lua` |
 | **Farben** | komplett aus dem Wallpaper generiert (matugen, Material You / Dark) |
 | **Wallpaper** | `awww` (früher swww) mit Fade-Transition |
-| **Bar** | waybar, drei Pillen oben, Workspaces als Kanji, CPU-/GPU-/RAM-Anzeige |
+| **Bar** | waybar, drei Pillen oben, Workspaces als Kanji (pro Monitor eigene Gruppe 1–5), CPU-/GPU-/RAM-Anzeige |
 | **System** | CPU- und RAM-Werte von waybar, GPU-Auslastung über `config/waybar/scripts/gpu.sh` (nvidia-smi) |
 | **Launcher** | rofi (drun + Fenster + Befehle), 1000 px, Wallpaper im Vorschaufenster |
 | **Bluetooth** | rofi-Menü (`SUPER + B`): verbinden, trennen, koppeln, entfernen |
@@ -166,9 +166,9 @@ rofi/mako/hyprlock das Gegenstück.
 | `SUPER + ,` | Fenstergruppe an/aus |
 | `SUPER + U` | aus Gruppe lösen |
 | `ALT + TAB` / `SHIFT + ALT + TAB` | Fenster wechseln |
-| `SUPER + 1…0` | Workspace 1–10 |
-| `SUPER + SHIFT + 1…0` | Fenster auf Workspace |
-| `SUPER + ALT + 1…5` | Fenster auf Workspace |
+| `SUPER + 1…5` | Workspace 1–5 des fokussierten Monitors (eigene Gruppe pro Monitor) |
+| `SUPER + SHIFT + 1…5` | Fenster auf lokalen Workspace 1–5 |
+| `SUPER + ALT + 1…5` | Fenster auf lokalen Workspace 1–5 |
 | `CTRL + SUPER + ←/→` | Workspace zurück/weiter |
 | `SUPER + Mausrad` | Workspace blättern |
 | `SUPER + S` | Scratchpad |

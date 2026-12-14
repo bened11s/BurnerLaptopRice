@@ -651,7 +651,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
             group("Mitte"),
             card(
                 toggle("media", "Medien-Titel", "Aktuellen Titel in der Leiste zeigen"),
-                card_row("Workspaces", "Immer sichtbar (Kanji)", None),
+                card_row("Workspaces", "Eigene Gruppe 1–5 pro Monitor (Kanji)", None),
                 card_row("Uhr", "12- oder 24-Stunden-Anzeige", clock12),
             ),
             group("Rechts"),

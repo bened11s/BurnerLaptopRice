@@ -130,6 +130,8 @@ apply_json() {
 		fi
 		awww img --transition-type none "$wp" >/dev/null 2>&1 || true
 	fi
+	# Workspace-Gruppen/Rules nach dem Monitor-Umbau neu binden, dann Leiste neu
+	hyprctl eval "rice_sync_workspaces()" >/dev/null 2>&1 || true
 	"$RICE_DIR/scripts/rice-waybar" restart >/dev/null 2>&1 || true
 
 	# Nach dem Neuaufbau können die Config-Regeln aus monitors.lua (Haupt-Rice)
@@ -210,6 +212,8 @@ cmd_rearm() {
 		pgrep -x awww-daemon >/dev/null || { setsid awww-daemon >/dev/null 2>&1 & sleep 0.6; }
 		awww img --transition-type none "$wp" >/dev/null 2>&1 || true
 	fi
+	# Workspace-Gruppen/Rules nach dem Monitor-Umbau neu binden, dann Leiste neu
+	hyprctl eval "rice_sync_workspaces()" >/dev/null 2>&1 || true
 	"$RICE_DIR/scripts/rice-waybar" restart >/dev/null 2>&1 || true
 	echo "Output neu aufgebaut: $out ($mode)"
 }
@@ -240,6 +244,8 @@ cmd_auto() {
 		pgrep -x awww-daemon >/dev/null || { setsid awww-daemon >/dev/null 2>&1 & sleep 0.6; }
 		awww img --transition-type none "$wp" >/dev/null 2>&1 || true
 	fi
+	# Workspace-Gruppen/Rules nach dem Monitor-Umbau neu binden, dann Leiste neu
+	hyprctl eval "rice_sync_workspaces()" >/dev/null 2>&1 || true
 	"$RICE_DIR/scripts/rice-waybar" restart >/dev/null 2>&1 || true
 	hyprctl -j monitors all | jq -r '.[] | select(.disabled|not) | "  \(.name): \(.width)x\(.height) @ \(.x),\(.y)"'
 }

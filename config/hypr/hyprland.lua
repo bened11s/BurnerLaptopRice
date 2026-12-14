@@ -51,6 +51,19 @@ local mon_setup = (os.getenv("HOME") or "") .. "/.config/hypr/monitor-setup.lua"
 local mon_ok, mon_mod = pcall(dofile, mon_setup)
 local has_mon_setup = mon_ok and type(mon_mod) == "table" and type(mon_mod.apply) == "function"
 
+-- Workspaces pro Monitor: Gruppen 1-10, 11-20, ... je Bildschirm.
+local RICE_ROOT = DIR:gsub("/config/hypr$", "")
+local ws_ok, ws_mod = pcall(dofile, DIR .. "/workspaces.lua")
+local workspaces = (ws_ok and type(ws_mod) == "table") and ws_mod or nil
+
+local function sync_workspaces()
+	if not workspaces or type(workspaces.bind_workspaces) ~= "function" then return end
+	pcall(workspaces.bind_workspaces)
+	-- Waybar-Config (feste Gruppen je Monitor) nachziehen; die Leiste liest
+	-- die Datei per SIGUSR2 neu. Fehlt sie, passiert nichts.
+	pcall(hl.exec_cmd, RICE_ROOT .. "/scripts/rice-bar render >/dev/null 2>&1")
+end
+
 -- Verbundene DRM-Ausgaenge lesen: interne Panels (eDP/LVDS/DSI) von externen
 -- Bildschirmen unterscheiden. Bei Fehler bleibt der bisherige Monitor-Plan.
 local function read_drm_connectors()
@@ -118,8 +131,7 @@ local function resolve_port(output, live)
 	return output
 end
 
-local apply_monitors
-apply_monitors = function(force)
+local function apply_monitor_layout(force)
 	local internal, external, scanned = read_drm_connectors()
 	local has_external = scanned and #external > 0
 	local has_internal = scanned and #internal > 0
@@ -223,9 +235,19 @@ apply_monitors = function(force)
 	end
 end
 
+local apply_monitors = function(force)
+	apply_monitor_layout(force)
+	sync_workspaces()
+end
+
 -- Fuer den Waechter rice-display-auto (hyprctl eval "rice_apply_monitors(true)").
 function rice_apply_monitors(force)
 	apply_monitors(force == true)
+end
+
+-- Fuer rice-monitors: Regeln und Waybar-Gruppen nach Layoutwechsel neu setzen.
+function rice_sync_workspaces()
+	sync_workspaces()
 end
 
 apply_monitors(true)

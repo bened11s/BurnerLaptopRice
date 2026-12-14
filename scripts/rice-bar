@@ -24,6 +24,88 @@ DEFAULTS = {
 }
 
 SEP = "custom/sep"
+WS_STATE = os.path.join(STATE, "workspaces")
+KANJI = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
+
+
+def workspace_groups():
+    """Outputs mit ihrer 10er-Gruppe: erst der Zustand aus workspaces.lua,
+    sonst aus den aktiven Monitoren wie dort (x, y, ohne Spiegel)."""
+    groups = []
+    try:
+        with open(WS_STATE) as fh:
+            for line in fh:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) == 2 and parts[0]:
+                    try:
+                        groups.append((parts[0], int(parts[1])))
+                    except ValueError:
+                        pass
+    except OSError:
+        pass
+    if groups:
+        return groups
+    try:
+        mon = json.loads(subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True,
+                                        text=True).stdout)
+    except (OSError, ValueError):
+        return []
+    active = [m for m in mon if not m.get("disabled") and not m.get("mirrorOf")]
+    active.sort(key=lambda m: (m.get("x", 0), m.get("y", 0), m.get("name", "")))
+    return [(m.get("name", ""), i * 10) for i, m in enumerate(active) if m.get("name")]
+
+
+def workspace_module():
+    """Waybar-Modul für Workspaces pro Monitor: jeder Monitor zeigt seine
+    eigenen fuenf Plaetze (offset+1..+5) als Kanji 一..五, unabhaengig davon,
+    welche globalen IDs Hyprland fuer die Gruppen vergibt."""
+    icons = {str(n): KANJI[(n - 1) % 10] for n in range(1, 101)}
+    persistent = {out: [str(off + i) for i in range(1, 6)] for out, off in workspace_groups()}
+    return {
+        "disable-scroll": True,
+        "show-special": False,
+        "all-outputs": False,
+        "format": "{icon}",
+        "persistent-workspaces": persistent,
+        "format-icons": icons,
+    }
+
+
+def replace_module(text, name, module):
+    """Ersetzt das JSON-Objekt eines Waybar-Moduls, ohne den Rest der JSONC-
+    Datei (inkl. Kommentare) anzufassen."""
+    marker = f'"{name}": {{'
+    start = text.find(marker)
+    if start < 0:
+        return text
+    pos = text.find("{", start)
+    depth = 0
+    in_str = False
+    esc = False
+    end = -1
+    for j in range(pos, len(text)):
+        ch = text[j]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        else:
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    end = j
+                    break
+    if end < 0:
+        return text
+    body = json.dumps(module, ensure_ascii=False, indent=4).replace("\n", "\n    ")
+    return text[:pos] + body + text[end + 1:]
 
 
 def load():
@@ -77,6 +159,7 @@ def render(d):
     text = re.sub(r'"modules-right":\s*\[[^\]]*\]', f'"modules-right": {fmt(right)}', text, count=1)
     clock = "󰥔 {:%I:%M %p}" if d["clock12"] else "󰥔 {:%H:%M}"
     text = re.sub(r'("clock":\s*\{[^}]*?"format":\s*")[^"]*(")', lambda m: m.group(1) + clock + m.group(2), text, count=1)
+    text = replace_module(text, "hyprland/workspaces#kanji", workspace_module())
     with open(WAYBAR, "w") as fh:
         fh.write(text)
     reload_bar()

@@ -93,14 +93,50 @@ bind("SUPER + SHIFT + up", hl.dsp.window.move({ direction = "up" }))
 bind("SUPER + SHIFT + down", hl.dsp.window.move({ direction = "down" }))
 
 -- Workspaces -------------------------------------------------------------
-for i = 1, 10 do
-	local key = (i == 10) and "0" or tostring(i)
-	local index = tostring(i)
-	bind("SUPER + " .. key, hl.dsp.focus({ workspace = index }))
-	bind("SUPER + SHIFT + " .. key, hl.dsp.window.move({ workspace = index }))
-	if i <= 5 then
-		bind("SUPER + ALT + " .. key, hl.dsp.window.move({ workspace = index }))
+-- Jeder Monitor hat seine eigene 10er-Gruppe (siehe workspaces.lua und
+-- monitors.lua). SUPER+1..5 adressiert den Workspace der fokussierten
+-- Anzeige, nicht einen globalen Index; die Gruppen bleiben so pro Monitor.
+local ws_mod = nil
+do
+	local ok, mod = pcall(dofile, DIR .. "/workspaces.lua")
+	if ok and type(mod) == "table" and type(mod.offset) == "function" then
+		ws_mod = mod
 	end
+end
+
+local function workspace_target(i)
+	local offset = 0
+	if ws_mod then
+		local ok, value = pcall(ws_mod.offset)
+		if ok and type(value) == "number" then offset = value end
+	end
+	return offset + i
+end
+
+local function wsaction(action, i)
+	return function()
+		local target = tostring(workspace_target(i))
+		if action == "move" then
+			return hl.dispatch(hl.dsp.window.move({ workspace = target, follow = false }))
+		end
+		return hl.dispatch(hl.dsp.focus({ workspace = target }))
+	end
+end
+
+-- Alte globale Belegungen (6..0) entfernen, damit nichts aus einer früheren
+-- Konfiguration hängen bleibt; die Haupt-Rice belegt nur 1..5.
+for i = 6, 10 do
+	local key = (i == 10) and "0" or tostring(i)
+	pcall(hl.unbind, "SUPER + " .. key)
+	pcall(hl.unbind, "SUPER + SHIFT + " .. key)
+	pcall(hl.unbind, "SUPER + ALT + " .. key)
+end
+
+for i = 1, 5 do
+	local key = tostring(i)
+	bind("SUPER + " .. key, wsaction("focus", i))
+	bind("SUPER + SHIFT + " .. key, wsaction("move", i))
+	bind("SUPER + ALT + " .. key, wsaction("move", i))
 end
 bind("CTRL + SUPER + Left", hl.dsp.focus({ workspace = "m-1" }), { repeating = true })
 bind("CTRL + SUPER + Right", hl.dsp.focus({ workspace = "m+1" }), { repeating = true })
