@@ -237,6 +237,32 @@ switch {{
 switch:checked {{
     background-color: {c['primary']};
 }}
+.mon-canvas {{
+    background-color: {c['surface_container_tint'] if False else c['surface_container_lowest']};
+    border: 1px solid {c['outline_variant']};
+    border-radius: {radius}px;
+    padding: 8px;
+}}
+.mon-tile {{
+    background-color: {c['surface_container_high']};
+    border: 2px solid {c['outline_variant']};
+    border-radius: 12px;
+}}
+.mon-tile.focused {{
+    border-color: {c['primary']};
+    background-color: {c['primary_container']};
+}}
+.mon-tile-name {{
+    font-weight: 700;
+}}
+.mon-tile-sub {{
+    color: {c['on_surface_variant']};
+    font-size: 0.78em;
+}}
+.mon-hint {{
+    color: {c['on_surface_variant']};
+    font-size: 0.85em;
+}}
 """
 
 
@@ -878,25 +904,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
         active = sorted([m for m in result if not m["disabled"]], key=lambda m: (m["x"], m["y"]))
         return active + [m for m in result if m["disabled"]]
 
-    def apply_layout(self, mons):
-        """Reihenfolge -> Positionen (nebeneinander ab 0,0), dann an Hyprland."""
-        items = []
-        x = 0
-        for m in mons:
-            disabled = bool(m["disabled"])
-            item = {
-                "name": m["name"],
-                "mode": f"{m['width']}x{m['height']}@{m['refresh']:g}",
-                "x": m["x"] if disabled else x,
-                "y": 0,
-                "scale": m["scale"],
-                "transform": m["transform"],
-                "disabled": disabled,
-            }
-            if not disabled:
-                logical = m["height"] if m["transform"] in (1, 3) else m["width"]
-                x += max(1, round(logical / m["scale"]))
-            items.append(item)
+    def _send_layout(self, items):
         try:
             res = subprocess.run([script("rice-monitors"), "set"], input=json.dumps(items),
                                  capture_output=True, text=True, timeout=45)
@@ -908,7 +916,156 @@ class SettingsWindow(Gtk.ApplicationWindow):
         else:
             lines = (res.stderr or res.stdout).strip().splitlines()
             self.toast(lines[-1] if lines else "Anordnung fehlgeschlagen")
-        GLib.timeout_add(700, self._delayed_refresh)
+        GLib.timeout_add(900, self._delayed_refresh)
+
+    @staticmethod
+    def _item(m):
+        return {
+            "name": m["name"],
+            "mode": f"{m['width']}x{m['height']}@{m['refresh']:g}",
+            "x": int(m["x"]),
+            "y": int(m["y"]),
+            "scale": m["scale"],
+            "transform": m["transform"],
+            "disabled": bool(m["disabled"]),
+        }
+
+    def apply_positions(self, mons):
+        """Explizite x/y-Positionen unverändert an Hyprland geben (Drag & Drop)."""
+        self._send_layout([self._item(m) for m in mons])
+
+    def apply_layout(self, mons):
+        """Reihenfolge -> Positionen (nebeneinander ab 0,0), dann an Hyprland."""
+        items = []
+        x = 0
+        for m in mons:
+            disabled = bool(m["disabled"])
+            item = self._item(m)
+            if disabled:
+                item["x"], item["y"] = 0, 0
+            else:
+                item["x"], item["y"] = x, 0
+                logical = m["height"] if m["transform"] in (1, 3) else m["width"]
+                x += max(1, round(logical / m["scale"]))
+            items.append(item)
+        self._send_layout(items)
+
+    def arrangement_canvas(self, live):
+        """Visuelle Anordnung: Monitore als Rechtecke, per Maus verschiebbar."""
+        active = [dict(m) for m in live if not m["disabled"]]
+        if not active:
+            return None
+        CW, CH, PAD, GRID = 660, 300, 16, 20
+        sizes = {}
+        for m in active:
+            w, h = m["width"], m["height"]
+            if m["transform"] in (1, 3):
+                w, h = h, w
+            s = m["scale"] or 1.0
+            sizes[m["name"]] = (max(1, round(w / s)), max(1, round(h / s)))
+
+        min_x = min(m["x"] for m in active)
+        min_y = min(m["y"] for m in active)
+        span_w = max(1, max(m["x"] + sizes[m["name"]][0] for m in active) - min_x)
+        span_h = max(1, max(m["y"] + sizes[m["name"]][1] for m in active) - min_y)
+        k = min((CW - 2 * PAD) / span_w, (CH - 2 * PAD) / span_h)
+
+        fixed = Gtk.Fixed()
+        fixed.set_size_request(CW, CH)
+        wrapping = Gtk.Box()
+        wrapping.add_css_class("mon-canvas")
+        wrapping.set_halign(Gtk.Align.CENTER)
+        wrapping.append(fixed)
+
+        tiles = {}
+
+        def snap(value, candidates):
+            nearest = round(value / GRID) * GRID
+            for c in candidates:
+                if abs(value - c) <= 12:
+                    return c
+            return nearest
+
+        def px_pos(m):
+            return (PAD + round((m["x"] - min_x) * k), PAD + round((m["y"] - min_y) * k))
+
+        for m in active:
+            lw, lh = sizes[m["name"]]
+            tw = max(36, round(lw * k))
+            th = max(28, round(lh * k))
+            tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+            tile.add_css_class("mon-tile")
+            if m["focused"]:
+                tile.add_css_class("focused")
+            tile.set_size_request(tw, th)
+            tile.set_overflow(Gtk.Overflow.HIDDEN)
+            name = Gtk.Label(label=m["name"], xalign=0.5, yalign=0.5)
+            name.add_css_class("mon-tile-name")
+            name.set_ellipsize(3)  # Pango.EllipsizeMode.END
+            sub = Gtk.Label(label=f"{m['width']}×{m['height']}", xalign=0.5, yalign=0.5)
+            sub.add_css_class("mon-tile-sub")
+            sub.set_ellipsize(3)
+            if th >= 56:
+                tile.append(name)
+                tile.append(sub)
+            else:
+                name.set_valign(Gtk.Align.CENTER)
+                tile.append(name)
+            tile.set_valign(Gtk.Align.START)
+            tile.set_halign(Gtk.Align.START)
+            px, py = px_pos(m)
+            fixed.put(tile, px, py)
+            tiles[m["name"]] = (tile, px, py, tw, th)
+
+            state = {"x": 0.0, "y": 0.0, "px": px, "py": py}
+
+            def on_begin(_g, x, y, st=state, mon=m):
+                st["x"], st["y"] = x, y
+                st["px"], st["py"] = tiles[mon["name"]][1], tiles[mon["name"]][2]
+
+            def on_update(_g, dx, dy, st=state, mon=m):
+                _tile, _px, _py, tw_, th_ = tiles[mon["name"]]
+                nx_px = max(0, min(CW - tw_, st["px"] + dx))
+                ny_px = max(0, min(CH - th_, st["py"] + dy))
+                lx = min_x + (nx_px - PAD) / k
+                ly = min_y + (ny_px - PAD) / k
+                cand_x, cand_y = [], []
+                for other in active:
+                    if other["name"] == mon["name"]:
+                        continue
+                    ow, oh = sizes[other["name"]]
+                    cand_x += [other["x"], other["x"] + ow, other["x"] - lw, other["x"] + ow - lw,
+                               other["x"] + (ow - lw) // 2]
+                    cand_y += [other["y"], other["y"] + oh, other["y"] - lh, other["y"] + oh - lh,
+                               other["y"] + (oh - lh) // 2]
+                mon["x"] = int(snap(lx, cand_x))
+                mon["y"] = int(snap(ly, cand_y))
+                px2, py2 = px_pos(mon)
+                fixed.move(tile, px2, py2)
+                st["moved"] = True
+
+            def on_end(_g, dx, dy, st=state, mon=m):
+                if st.get("moved") and (abs(dx) > 2 or abs(dy) > 2):
+                    st["moved"] = False
+                    self.apply_positions(active)
+
+            gesture = Gtk.GestureDrag()
+            gesture.set_button(1)
+            gesture.connect("drag-begin", on_begin)
+            gesture.connect("drag-update", on_update)
+            gesture.connect("drag-end", on_end)
+            tile.add_controller(gesture)
+
+        hint = text_label(
+            "Rechtecke mit der Maus verschieben – sie rasten an Kanten und am 20-px-Raster ein. "
+            "Änderungen werden beim Loslassen sofort übernommen.",
+            "mon-hint",
+        )
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.append(wrapping)
+        hint.set_halign(Gtk.Align.CENTER)
+        box.append(hint)
+        return box
 
     def page_monitore(self):
         names = self.profiles()
@@ -934,23 +1091,15 @@ class SettingsWindow(Gtk.ApplicationWindow):
         live = self.live_monitors()
         active_count = sum(1 for m in live if not m["disabled"])
 
-        def move(idx, delta):
-            target = idx + delta
-            if target < 0 or target >= active_count:
-                return
-            mons = [dict(m) for m in live]
-            mons[idx], mons[target] = mons[target], mons[idx]
-            self.apply_layout(mons)
-
         def rotate(idx, value):
             mons = [dict(m) for m in live]
             mons[idx]["transform"] = int(value) % 4
-            self.apply_layout(mons)
+            self.apply_positions(mons)
 
         def rescale(idx, value):
             mons = [dict(m) for m in live]
             mons[idx]["scale"] = float(value)
-            self.apply_layout(mons)
+            self.apply_positions(mons)
 
         def switch_monitor(idx, enabled):
             mons = [dict(m) for m in live]
@@ -959,23 +1108,12 @@ class SettingsWindow(Gtk.ApplicationWindow):
                 GLib.timeout_add(300, self._delayed_refresh)
                 return
             mons[idx]["disabled"] = not enabled
-            self.apply_layout(mons)
+            self.apply_positions(mons)
 
         layout_rows = []
         for idx, m in enumerate(live):
             controls = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
             controls.set_valign(Gtk.Align.CENTER)
-
-            left = pill("◀", lambda i=idx: move(i, -1))
-            right = pill("▶", lambda i=idx: move(i, 1))
-            left.set_tooltip_text("Nach links schieben")
-            right.set_tooltip_text("Nach rechts schieben")
-            if m["disabled"] or idx == 0:
-                left.set_sensitive(False)
-            if m["disabled"] or idx + 1 >= active_count:
-                right.set_sensitive(False)
-            controls.append(left)
-            controls.append(right)
 
             rot = Gtk.DropDown.new_from_strings(["0°", "90°", "180°", "270°"])
             rot.set_selected(m["transform"] % 4)
@@ -1012,13 +1150,13 @@ class SettingsWindow(Gtk.ApplicationWindow):
             card_row("Keine Bildschirme gefunden", "hyprctl liefert keine Monitore", None)
         )
 
+        canvas = self.arrangement_canvas(live)
+
         return page_body(
             text_label("Monitore", "page-title"),
             group("Anordnung"),
-            card(card_row(
-                "Anordnung ändern",
-                "Mit ◀ ▶ verschieben, Drehung und Skalierung wirken sofort",
-                None,
+            canvas if canvas is not None else card(card_row(
+                "Keine aktiven Bildschirme", "hyprctl liefert keine Monitore", None,
             )),
             layout_group,
             group("Profile"),
