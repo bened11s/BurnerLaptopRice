@@ -48,6 +48,10 @@ output_path = '$RICE_DIR/config/kitty/colors.conf'
 input_path = '$RICE_DIR/config/matugen/templates/rofi-colors.rasi'
 output_path = '$RICE_DIR/config/rofi/colors.rasi'
 
+[templates.rofi-menu]
+input_path = '$RICE_DIR/config/matugen/templates/rofi-menu.rasi'
+output_path = '$RICE_DIR/config/rofi/menu.rasi'
+
 [templates.mako]
 input_path = '$RICE_DIR/config/matugen/templates/mako-colors.conf'
 output_path = '$RICE_DIR/config/mako/colors.conf'

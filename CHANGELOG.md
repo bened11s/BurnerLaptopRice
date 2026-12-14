@@ -1,5 +1,13 @@
 # Änderungen
 
+## v1.4.2
+
+- Kompakte Menüs (rofi) werden jetzt komplett von matugen erzeugt – Farben direkt
+  aus dem Wallpaper, ohne `@import`. Fester Hintergrund in der Liste behebt das
+  helle/weiße Fenster, das bei manchen Wallpapern unlesbar war.
+- Terminal-Begrüßung (fastfetch): Schlüssel bündig ausgerichtet, Titel in der
+  Akzentfarbe.
+
 ## v1.4.1 – 14.12.2026
 
 - **Klassisches Arch-Terminal**: Im Burner-Modus begrüßt fish mit dem

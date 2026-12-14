@@ -17,6 +17,7 @@
     },
     "display": {
         "separator": "  ",
+        "key": { "width": 14 },
         "color": {
             "keys": "#adc6ff",
             "output": "#e2e2e9"
@@ -25,7 +26,8 @@
     "modules": [
         {
             "type": "title",
-            "format": "{user-name}@{host-name}"
+            "format": "{user-name}@{host-name}",
+            "outputColor": "#adc6ff"
         },
         {
             "type": "separator",

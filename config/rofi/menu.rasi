@@ -1,10 +1,9 @@
 /*
-* BurnerLaptopRice · Rofi-Theme fuer kompakte Menüs
-* (Power, Beenden, Emoji, Tastenkürzel, Monitore, WLAN, Bluetooth, Einstellungen)
-* Gleiche Farben wie der Launcher, aber ohne Wallpaper-Bild und kleiner.
+* Cinder · kompakte Menüs (Power, Beenden, Emoji, Tastenkürzel, Monitore,
+* WLAN, Bluetooth, Einstellungen)
+* Von matugen erzeugt – Farben kommen direkt aus dem Wallpaper.
 */
 @theme "/dev/null"
-@import "colors.rasi"
 
 configuration {
 	font: "JetBrainsMono Nerd Font 10";
@@ -12,61 +11,60 @@ configuration {
 }
 
 window {
-	transparency: "real";
 	location: center;
 	anchor: center;
-	width: 560px;
+	width: 520px;
 	border: 1px solid;
-	border-color: @primary;
-	border-radius: 20px;
-	background-color: @surface-container;
-	padding: 12px;
+	border-color: #44474fcc;
+	border-radius: 18px;
+	background-color: #1e1f25;
+	padding: 14px;
 }
 
 mainbox {
 	spacing: 10px;
-	children: [ "inputbar", "listview" ];
+	children: [ "inputbar", "listview", "message" ];
 }
 
 inputbar {
-	padding: 12px;
-	border-radius: 14px;
-	background-color: @surface-container-high;
-	text-color: @on-surface;
+	padding: 10px 14px;
+	border-radius: 12px;
+	background-color: #282a2f;
+	text-color: #e2e2e9;
 	children: [ "prompt", "entry" ];
 }
 
 prompt {
-	padding: 0px 8px 0px 0px;
+	padding: 0px 10px 0px 0px;
 	background-color: transparent;
-	text-color: @primary;
+	text-color: #adc6ff;
 }
 
 entry {
 	background-color: transparent;
-	text-color: @on-surface;
+	text-color: #e2e2e9;
 	placeholder: "Suchen…";
-	placeholder-color: @outline;
+	placeholder-color: #8e9099;
 }
 
 listview {
 	lines: 10;
 	columns: 1;
-	spacing: 6px;
+	spacing: 4px;
 	scrollbar: false;
 	fixed-height: true;
 	dynamic: true;
 	cycle: true;
-	background-color: transparent;
-	text-color: @on-surface;
+	background-color: #1e1f25;
+	text-color: #e2e2e9;
 }
 
 element {
-	padding: 8px 12px;
+	padding: 10px 12px;
 	border-radius: 12px;
 	spacing: 10px;
 	background-color: transparent;
-	text-color: @on-surface;
+	text-color: #e2e2e9;
 }
 
 element normal.normal {
@@ -75,12 +73,12 @@ element normal.normal {
 }
 
 element selected.normal {
-	background-color: @primary;
-	text-color: @on-primary;
+	background-color: #adc6ff;
+	text-color: #102f60;
 }
 
 element-icon {
-	size: 24px;
+	size: 22px;
 	background-color: transparent;
 	text-color: inherit;
 }
@@ -93,11 +91,12 @@ element-text {
 
 message {
 	background-color: transparent;
+	text-color: #8e9099;
 }
 
 textbox {
-	padding: 12px;
-	border-radius: 14px;
-	background-color: @surface-container-high;
-	text-color: @on-surface;
+	padding: 10px 14px;
+	border-radius: 12px;
+	background-color: #282a2f;
+	text-color: #e2e2e9;
 }

@@ -1,0 +1,102 @@
+/*
+* Cinder · kompakte Menüs (Power, Beenden, Emoji, Tastenkürzel, Monitore,
+* WLAN, Bluetooth, Einstellungen)
+* Von matugen erzeugt – Farben kommen direkt aus dem Wallpaper.
+*/
+@theme "/dev/null"
+
+configuration {
+	font: "JetBrainsMono Nerd Font 10";
+	show-icons: false;
+}
+
+window {
+	location: center;
+	anchor: center;
+	width: 520px;
+	border: 1px solid;
+	border-color: #{{colors.outline_variant.default.hex_stripped}}cc;
+	border-radius: 18px;
+	background-color: {{colors.surface_container.default.hex}};
+	padding: 14px;
+}
+
+mainbox {
+	spacing: 10px;
+	children: [ "inputbar", "listview", "message" ];
+}
+
+inputbar {
+	padding: 10px 14px;
+	border-radius: 12px;
+	background-color: {{colors.surface_container_high.default.hex}};
+	text-color: {{colors.on_surface.default.hex}};
+	children: [ "prompt", "entry" ];
+}
+
+prompt {
+	padding: 0px 10px 0px 0px;
+	background-color: transparent;
+	text-color: {{colors.primary.default.hex}};
+}
+
+entry {
+	background-color: transparent;
+	text-color: {{colors.on_surface.default.hex}};
+	placeholder: "Suchen…";
+	placeholder-color: {{colors.outline.default.hex}};
+}
+
+listview {
+	lines: 10;
+	columns: 1;
+	spacing: 4px;
+	scrollbar: false;
+	fixed-height: true;
+	dynamic: true;
+	cycle: true;
+	background-color: {{colors.surface_container.default.hex}};
+	text-color: {{colors.on_surface.default.hex}};
+}
+
+element {
+	padding: 10px 12px;
+	border-radius: 12px;
+	spacing: 10px;
+	background-color: transparent;
+	text-color: {{colors.on_surface.default.hex}};
+}
+
+element normal.normal {
+	background-color: inherit;
+	text-color: inherit;
+}
+
+element selected.normal {
+	background-color: {{colors.primary.default.hex}};
+	text-color: {{colors.on_primary.default.hex}};
+}
+
+element-icon {
+	size: 22px;
+	background-color: transparent;
+	text-color: inherit;
+}
+
+element-text {
+	vertical-align: 0.5;
+	background-color: transparent;
+	text-color: inherit;
+}
+
+message {
+	background-color: transparent;
+	text-color: {{colors.outline.default.hex}};
+}
+
+textbox {
+	padding: 10px 14px;
+	border-radius: 12px;
+	background-color: {{colors.surface_container_high.default.hex}};
+	text-color: {{colors.on_surface.default.hex}};
+}
