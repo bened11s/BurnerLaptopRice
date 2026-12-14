@@ -15,8 +15,8 @@ set -uo pipefail
 
 RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 # Wird die installierte Kopie aufgerufen, im Projektordner nachsehen.
-if [ ! -d "$RICE_DIR/.git" ] && [ -d "$HOME/projects/BurnerLaptopRice/.git" ]; then
-	RICE_DIR="$HOME/projects/BurnerLaptopRice"
+if [ ! -d "$RICE_DIR/.git" ] && [ -d "$HOME/projects/Cinder/.git" ]; then
+	RICE_DIR="$HOME/projects/Cinder"
 fi
 STATE="$HOME/.local/state/burner-rice"
 DO_CHECK=0

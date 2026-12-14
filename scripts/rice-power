@@ -5,7 +5,7 @@ set -uo pipefail
 RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 
 choice=$(printf '%s\n' "  Sperren" "  Abmelden" "  Standby" "  Neustart" "  Ausschalten" |
-	rofi -dmenu -i -p "Power" -config "$RICE_DIR/config/rofi/config.rasi")
+	rofi -dmenu -i -p "Power" -config "$RICE_DIR/config/rofi/menu.rasi")
 
 case "$choice" in
 *Sperren) pidof hyprlock || hyprlock -c "$RICE_DIR/config/hypr/hyprlock.conf" ;;

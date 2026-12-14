@@ -14,7 +14,7 @@ set -uo pipefail
 RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 STATE="$HOME/.local/state/burner-rice"
 SCRIPTS="$RICE_DIR/scripts"
-ROFI="$RICE_DIR/config/rofi/config.rasi"
+ROFI="$RICE_DIR/config/rofi/menu.rasi"
 CONF="$RICE_DIR/config/hypr"
 
 mkdir -p "$STATE"

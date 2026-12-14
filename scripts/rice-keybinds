@@ -68,4 +68,4 @@ if [ "${1:-}" = "--plain" ]; then
 fi
 
 list_all | rofi -dmenu -i -p "Tastenkürzel" -no-custom \
-	-config "$RICE_DIR/config/rofi/config.rasi" >/dev/null || true
+	-config "$RICE_DIR/config/rofi/menu.rasi" >/dev/null || true

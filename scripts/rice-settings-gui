@@ -85,6 +85,11 @@ def out(cmd: str) -> str:
     return run(cmd, wait=True).stdout.strip()
 
 
+def shq(text: str) -> str:
+    """Shell-taugliches Quoting (einfache Anführungszeichen)."""
+    return "'" + str(text).replace("'", "'\\''") + "'"
+
+
 def load_json(name: str, defaults: dict) -> dict:
     data = dict(defaults)
     try:
@@ -307,6 +312,8 @@ PAGES = [
     ("aussehen", "Aussehen", "Wallpaper, Farben, GTK", "preferences-desktop-wallpaper-symbolic"),
     ("darstellung", "Darstellung", "Rundung, Deckkraft, Schrift", "applications-graphics-symbolic"),
     ("leiste", "Leiste", "Module und Uhrzeit", "video-display-symbolic"),
+    ("netzwerk", "Netzwerk", "WLAN, Verbindungen", "network-wireless-symbolic"),
+    ("bluetooth", "Bluetooth", "Geräte, Kopplung", "bluetooth-symbolic"),
     ("benachrichtigungen", "Benachrichtigungen", "Stumm, Verlauf", "notifications-symbolic"),
     ("monitore", "Monitore", "Profile, Neuaufbau", "video-display-symbolic"),
     ("system", "System", "Idle, Aufnahme, Dateien", "emblem-system-symbolic"),
@@ -316,7 +323,7 @@ PAGES = [
 
 class SettingsWindow(Gtk.ApplicationWindow):
     def __init__(self, app: Gtk.Application):
-        super().__init__(application=app, title=f"Einstellungen · BurnerLaptopRice v{version()}")
+        super().__init__(application=app, title=f"Einstellungen · Cinder v{version()}")
         self.set_default_size(1180, 860)
         self.palette = colors()
         self.appearance = load_json("appearance.json", APPEARANCE_DEFAULT)
@@ -369,6 +376,8 @@ class SettingsWindow(Gtk.ApplicationWindow):
             "aussehen": self.page_aussehen,
             "darstellung": self.page_darstellung,
             "leiste": self.page_leiste,
+            "netzwerk": self.page_netzwerk,
+            "bluetooth": self.page_bluetooth,
             "benachrichtigungen": self.page_benachrichtigungen,
             "monitore": self.page_monitore,
             "system": self.page_system,
@@ -483,6 +492,18 @@ class SettingsWindow(Gtk.ApplicationWindow):
         preview.add_css_class("preview")
         preview.set_overflow(Gtk.Overflow.HIDDEN)
 
+        wh_entry = Gtk.Entry(placeholder_text="Suchbegriff (leer = zufällig)")
+        wh_entry.set_hexpand(True)
+
+        def wallhaven():
+            query = wh_entry.get_text().strip().replace("'", "")
+            cmd = f"{script('rice-wall')} --wallhaven" + (f" '{query}'" if query else "")
+            self.action(cmd, "Wallhaven-Bild gesetzt" if query else "Zufallsbild von Wallhaven gesetzt")
+
+        wh_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        wh_box.append(wh_entry)
+        wh_box.append(pill("Laden", wallhaven))
+
         return page_body(
             text_label("Aussehen", "page-title"),
             preview,
@@ -490,6 +511,14 @@ class SettingsWindow(Gtk.ApplicationWindow):
             card(
                 card_row("Aktuelles Bild", wallpaper, None),
                 card_row("Wallpaper", "Bild wählen, zufällig ziehen oder merken", buttons),
+            ),
+            group("Wallhaven"),
+            card(
+                card_row(
+                    "Wallhaven",
+                    "Bild von wallhaven.cc suchen und direkt als Wallpaper setzen",
+                    wh_box,
+                ),
             ),
             group("Farben"),
             card(
@@ -611,6 +640,179 @@ class SettingsWindow(Gtk.ApplicationWindow):
                 )
             ),
         )
+
+    # -- Netzwerk ----------------------------------------------------------- #
+    def page_netzwerk(self):
+        wifi_on = out("LC_ALL=C nmcli -t radio wifi") == "enabled"
+        radio = Gtk.Switch(active=wifi_on)
+        radio.connect(
+            "notify::active",
+            lambda sw, _p: self.action(
+                f"nmcli radio wifi {'on' if sw.get_active() else 'off'}",
+                "WLAN an" if sw.get_active() else "WLAN aus",
+            ),
+        )
+
+        active_conns = []
+        for line in out("LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device").splitlines():
+            parts = re.split(r"(?<!\\):", line)
+            if len(parts) >= 4 and parts[2] == "connected":
+                active_conns.append(f"{parts[3]} ({parts[1]})")
+        current = ", ".join(active_conns) if active_conns else "nicht verbunden"
+
+        nets: dict[str, tuple[int, str, bool]] = {}
+        for line in out("LC_ALL=C nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan yes").splitlines():
+            parts = re.split(r"(?<!\\):", line)
+            if len(parts) < 4:
+                continue
+            inuse = parts[0].strip() == "*"
+            ssid = parts[1].replace("\\:", ":").replace("\\\\", "\\")
+            if not ssid:
+                continue
+            try:
+                signal = int(parts[-2])
+            except ValueError:
+                signal = 0
+            sec = parts[-1].strip()
+            sec = "" if sec in ("--", "") else sec
+            old = nets.get(ssid)
+            if old is None or signal > old[0] or inuse:
+                nets[ssid] = (signal, sec, inuse or (old[2] if old else False))
+
+        rows = []
+        for ssid in sorted(nets, key=lambda k: (not nets[k][2], -nets[k][0])):
+            signal, sec, inuse = nets[ssid]
+            subtitle = f"{signal}% · {sec if sec else 'offen'}" + (" · verbunden" if inuse else "")
+            if inuse:
+                control = None
+            else:
+                pw_entry = None
+                box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                if sec:
+                    pw_entry = Gtk.Entry(placeholder_text="Passwort")
+                    pw_entry.set_visibility(False)
+                    pw_entry.set_size_request(180, -1)
+                    box.append(pw_entry)
+
+                def connect(ssid=ssid, pw_entry=pw_entry):
+                    cmd = f"LC_ALL=C nmcli device wifi connect {shq(ssid)}"
+                    if pw_entry is not None and pw_entry.get_text():
+                        cmd += f" password {shq(pw_entry.get_text())}"
+                    res = run(cmd, wait=True)
+                    if res.returncode == 0:
+                        self.toast(f"Verbunden mit {ssid}")
+                    else:
+                        err = (res.stderr or res.stdout or "").strip().splitlines()
+                        self.toast("Fehlgeschlagen: " + (err[-1][:90] if err else "keine Antwort"))
+                    GLib.timeout_add(600, self._delayed_refresh)
+
+                box.append(pill("Verbinden", connect))
+                control = box
+            rows.append(card_row(ssid, subtitle, control))
+
+        if not rows:
+            rows.append(card_row("Keine WLANs gefunden", "WLAN einschalten oder in Reichweite gehen", None))
+
+        return page_body(
+            text_label("Netzwerk", "page-title"),
+            group("Status"),
+            card(
+                card_row("Aktive Verbindung", current, None),
+                card_row("WLAN", "Funkmodul an- oder ausschalten", radio),
+                card_row(
+                    "Aktualisieren",
+                    "Netzwerke neu suchen",
+                    pill("Suchen", lambda: self.action("nmcli device wifi rescan", "Suche läuft")),
+                ),
+            ),
+            group("WLAN in Reichweite"),
+            card(*rows),
+        )
+
+    # -- Bluetooth ---------------------------------------------------------- #
+    def page_bluetooth(self):
+        powered = "Powered: yes" in out("bluetoothctl show 2>/dev/null")
+        power = Gtk.Switch(active=powered)
+        power.connect(
+            "notify::active",
+            lambda sw, _p: self.action(
+                f"bluetoothctl power {'on' if sw.get_active() else 'off'}",
+                "Bluetooth an" if sw.get_active() else "Bluetooth aus",
+            ),
+        )
+
+        paired = []
+        for line in out("bluetoothctl devices Paired 2>/dev/null").splitlines():
+            m = re.match(r"^Device ([0-9A-F:]{17}) (.+)$", line.strip())
+            if m:
+                paired.append((m.group(1), m.group(2)))
+
+        rows = []
+        known = set()
+        for mac, name in paired:
+            known.add(mac)
+            connected = "Connected: yes" in out(f"bluetoothctl info {mac} 2>/dev/null")
+
+            def toggle_device(mac=mac, name=name, connected=connected):
+                action = "disconnect" if connected else "connect"
+                res = run(f"bluetoothctl {action} {mac}", wait=True)
+                if res.returncode == 0:
+                    self.toast(f"{name} {'getrennt' if connected else 'verbunden'}")
+                else:
+                    self.toast(f"{name}: Aktion fehlgeschlagen")
+                GLib.timeout_add(600, self._delayed_refresh)
+
+            rows.append(
+                card_row(
+                    name,
+                    "verbunden" if connected else "nicht verbunden",
+                    pill("Trennen" if connected else "Verbinden", toggle_device),
+                )
+            )
+
+        if not rows:
+            rows.append(card_row("Keine gekoppelten Geräte", "Erst unten scannen und koppeln", None))
+
+        others = []
+        for line in out("bluetoothctl devices 2>/dev/null").splitlines():
+            m = re.match(r"^Device ([0-9A-F:]{17}) (.+)$", line.strip())
+            if m and m.group(1) not in known:
+                others.append((m.group(1), m.group(2)))
+
+        other_rows = []
+        for mac, name in others:
+            def pair(mac=mac, name=name):
+                res = run(f"bluetoothctl pair {mac} && bluetoothctl trust {mac}", wait=True)
+                if res.returncode == 0:
+                    self.toast(f"{name} gekoppelt")
+                else:
+                    self.toast(f"{name}: Koppeln fehlgeschlagen")
+                GLib.timeout_add(800, self._delayed_refresh)
+
+            other_rows.append(card_row(name, mac, pill("Koppeln", pair)))
+
+        def scan():
+            run("bluetoothctl --timeout 6 scan on")
+            self.toast("Suche läuft (6 s) …")
+            GLib.timeout_add(7000, self._delayed_refresh)
+
+        widgets = [
+            text_label("Bluetooth", "page-title"),
+            group("Adapter"),
+            card(
+                card_row("Bluetooth", "Funkmodul an- oder ausschalten", power),
+                card_row(
+                    "Neue Geräte suchen",
+                    "Scannt 6 Sekunden und listet gefundene Geräte",
+                    pill("Scannen", scan),
+                ),
+            ),
+            group("Gekoppelt"),
+            card(*rows),
+        ]
+        if other_rows:
+            widgets += [group("Gefunden"), card(*other_rows)]
+        return page_body(*widgets)
 
     # -- Benachrichtigungen ------------------------------------------------- #
     def page_benachrichtigungen(self):

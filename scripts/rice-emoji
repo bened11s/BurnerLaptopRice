@@ -38,7 +38,7 @@ PY
 [ -s "$CACHE" ] || build_cache
 
 choice=$(rofi -dmenu -i -p "Emoji" -no-custom \
-	-config "$RICE_DIR/config/rofi/config.rasi" <"$CACHE") || exit 0
+	-config "$RICE_DIR/config/rofi/menu.rasi" <"$CACHE") || exit 0
 [ -z "$choice" ] && exit 0
 
 emoji=${choice%%$'\t'*}

@@ -5,7 +5,7 @@ set -uo pipefail
 RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 
 choice=$(ps -u "$USER" -o pid=,comm= --sort=comm |
-	rofi -dmenu -i -p "Beenden" -config "$RICE_DIR/config/rofi/config.rasi")
+	rofi -dmenu -i -p "Beenden" -config "$RICE_DIR/config/rofi/menu.rasi")
 
 [ -z "$choice" ] && exit 0
 pid=${choice%% *}

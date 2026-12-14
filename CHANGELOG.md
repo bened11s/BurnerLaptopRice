@@ -1,5 +1,21 @@
 # Änderungen
 
+## v1.4.0 – 14.12.2026
+
+- **Name: Cinder** – die Rice heißt jetzt Cinder (Projektordner `~/projects/Cinder`,
+  Fenstertitel, Doku). Interne Befehle (`rice-*`) und Zustandsordner bleiben
+  vorerst gleich.
+- **Einheitliches Menü-Theme**: kompakte rofi-Menüs (Power, Beenden, Emoji,
+  Tastenkürzel, WLAN, Bluetooth, Einstellungen, Monitore) nutzen jetzt
+  `config/rofi/menu.rasi` mit denselben Farben, aber ohne Wallpaper-Bild und
+  deutlich schmaler.
+- **Netzwerk im Einstellungsfenster**: aktive Verbindung, WLAN an/aus, Netzwerke
+  in Reichweite mit Signal/Sicherheit und Passwortfeld zum Verbinden.
+- **Bluetooth im Einstellungsfenster**: Adapter an/aus, gekoppelte Geräte
+  verbinden/trennen, 6-Sekunden-Scan und Pairing gefundener Geräte.
+- **Wallhaven im Einstellungsfenster**: Suchbegriff eingeben und das Bild direkt
+  als Wallpaper setzen (leer = zufällig).
+
 ## v1.3.0 – 14.12.2026
 
 - **Laptop-Bildschirm allein bleibt sichtbar**: Die Erkennung „nur interne Panels

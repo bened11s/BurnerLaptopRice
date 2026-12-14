@@ -3,7 +3,7 @@
 #  rice-wifi – WLAN-Menü (rofi, NetworkManager)
 #
 #  Gleiches Theme wie Launcher, Power- und Bluetooth-Menü
-#  (config/rofi/config.rasi). Zeigt das aktuelle Netz und alle sichtbaren
+#  (config/rofi/menu.rasi). Zeigt das aktuelle Netz und alle sichtbaren
 #  WLANs, verbindet/trennt, fragt bei Bedarf nach dem Passwort, kann sich
 #  mit versteckten Netzen verbinden und das WLAN-Funkmodul an/aus schalten.
 #
@@ -12,7 +12,7 @@
 set -uo pipefail
 
 RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
-CONFIG="$RICE_DIR/config/rofi/config.rasi"
+CONFIG="$RICE_DIR/config/rofi/menu.rasi"
 
 # Kompaktes Eingabefenster (nur Eingabezeile statt Wallpaper + leerer Liste).
 PROMPT_THEME=(

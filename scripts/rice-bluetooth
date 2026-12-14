@@ -2,7 +2,7 @@
 # ===========================================================================
 #  rice-bluetooth – Bluetooth-Menü (rofi)
 #
-#  Gleiches Theme wie Launcher und Power-Menü (config/rofi/config.rasi).
+#  Gleiches Theme wie Launcher und Power-Menü (config/rofi/menu.rasi).
 #  Zeigt Adapterstatus und gekoppelte Geräte, verbindet/trennt sie,
 #  sucht neue Geräte, koppelt sie und kann Geräte wieder entfernen.
 #
@@ -14,7 +14,7 @@
 set -uo pipefail
 
 RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
-CONFIG="$RICE_DIR/config/rofi/config.rasi"
+CONFIG="$RICE_DIR/config/rofi/menu.rasi"
 SCAN_SECONDS=${RICE_BT_SCAN_SECONDS:-8}
 
 notify() {

@@ -1,4 +1,4 @@
-# BurnerLaptopRice
+# Cinder
 
 Minimalistische, wallpaper-getriebene Hyprland-Rice für meinen HP Pavilion
 
@@ -84,7 +84,7 @@ rice-update             # holen, installieren, neu laden, Selbsttest
 rice-update --force     # wie oben, aber lokale Änderungen vorher wegräumen
 ```
 
-Das Update läuft nur aus dem Git-Checkout (`~/projects/BurnerLaptopRice`); die
+Das Update läuft nur aus dem Git-Checkout (`~/projects/Cinder`); die
 installierte Kopie unter `~/.local/share/burner-rice` wird dabei überschrieben.
 Im Einstellungsfenster findest du beides unter *System → Nach Updates suchen /
 Update installieren*.
