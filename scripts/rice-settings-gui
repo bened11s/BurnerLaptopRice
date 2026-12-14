@@ -305,8 +305,10 @@ def card(*rows: Gtk.Widget) -> Gtk.Box:
     return box
 
 
-def pill(label: str, cb, css: str = "pill") -> Gtk.Button:
+def pill(label: str, cb, css: str = "pill", accent: bool = False) -> Gtk.Button:
     button = Gtk.Button(label=label)
+    if accent:
+        css = css + " accent"
     for name in css.split():
         button.add_css_class(name)
     button.connect("clicked", lambda *_: cb())
@@ -519,17 +521,15 @@ class SettingsWindow(Gtk.ApplicationWindow):
         preview.add_css_class("preview")
         preview.set_overflow(Gtk.Overflow.HIDDEN)
 
-        wh_entry = Gtk.Entry(placeholder_text="Suchbegriff (leer = zufällig)")
-        wh_entry.set_hexpand(True)
-
         def wallhaven():
-            query = wh_entry.get_text().strip().replace("'", "")
-            cmd = f"{script('rice-wall')} --wallhaven" + (f" '{query}'" if query else "")
-            self.action(cmd, "Wallhaven-Bild gesetzt" if query else "Zufallsbild von Wallhaven gesetzt")
+            self.action(f"{script('rice-wallhaven')}", "Wallhaven geöffnet")
+
+        def wallhaven_random():
+            self.action(f"{script('rice-wall')} --wallhaven", "Zufallsbild von Wallhaven gesetzt")
 
         wh_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        wh_box.append(wh_entry)
-        wh_box.append(pill("Laden", wallhaven))
+        wh_box.append(pill("Öffnen", wallhaven, accent=True))
+        wh_box.append(pill("Zufall", wallhaven_random))
 
         return page_body(
             text_label("Aussehen", "page-title"),
@@ -543,7 +543,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
             card(
                 card_row(
                     "Wallhaven",
-                    "Bild von wallhaven.cc suchen und direkt als Wallpaper setzen",
+                    "Suchen mit Vorschau auf dem Desktop, herunterladen oder als Wallpaper setzen",
                     wh_box,
                 ),
             ),
@@ -955,7 +955,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
         active = [dict(m) for m in live if not m["disabled"]]
         if not active:
             return None
-        CW, CH, PAD, GRID = 660, 300, 16, 20
+        CW, CH, PAD = 660, 300, 16
         sizes = {}
         for m in active:
             w, h = m["width"], m["height"]
@@ -978,16 +978,36 @@ class SettingsWindow(Gtk.ApplicationWindow):
         wrapping.append(fixed)
 
         tiles = {}
-
-        def snap(value, candidates):
-            nearest = round(value / GRID) * GRID
-            for c in candidates:
-                if abs(value - c) <= 12:
-                    return c
-            return nearest
+        pos = {}
 
         def px_pos(m):
             return (PAD + round((m["x"] - min_x) * k), PAD + round((m["y"] - min_y) * k))
+
+        # Fangen in Canvas-Pixeln, nicht in logischen Monitoreinheiten:
+        # sonst ist die Fangtoleranz nur ein Bruchteil eines Bildschirmpunkts.
+        TOL_PX = 12
+        orig = {m["name"]: (m["x"], m["y"]) for m in active}
+
+        def candidates(name, axis):
+            lw, lh = sizes[name]
+            out = []
+            for other in active:
+                if other["name"] == name:
+                    continue
+                ox, oy = pos[other["name"]]
+                ow, oh = sizes[other["name"]]
+                if axis == "x":
+                    out += [ox, ox + ow, ox - lw, ox + ow - lw, ox + (ow - lw) // 2]
+                else:
+                    out += [oy, oy + oh, oy - lh, oy + oh - lh, oy + (oh - lh) // 2]
+            return out
+
+        def snap_px(value, cands):
+            if cands:
+                best = min(cands, key=lambda c: abs(c - value))
+                if abs(best - value) <= TOL_PX:
+                    return best
+            return round(value)
 
         for m in active:
             lw, lh = sizes[m["name"]]
@@ -1014,40 +1034,74 @@ class SettingsWindow(Gtk.ApplicationWindow):
             tile.set_valign(Gtk.Align.START)
             tile.set_halign(Gtk.Align.START)
             px, py = px_pos(m)
+            pos[m["name"]] = [px, py]
             fixed.put(tile, px, py)
-            tiles[m["name"]] = (tile, px, py, tw, th)
+            tiles[m["name"]] = (tile, tw, th)
 
-            state = {"x": 0.0, "y": 0.0, "px": px, "py": py}
+            state = {"dx": 0.0, "dy": 0.0, "moved": False}
 
-            def on_begin(_g, x, y, st=state, mon=m):
-                st["x"], st["y"] = x, y
-                st["px"], st["py"] = tiles[mon["name"]][1], tiles[mon["name"]][2]
+            def on_begin(_g, x, y, st=state, nom=m["name"]):
+                st["dx"], st["dy"] = x, y
+                st["px"], st["py"] = pos[nom]
 
-            def on_update(_g, dx, dy, st=state, mon=m):
-                _tile, _px, _py, tw_, th_ = tiles[mon["name"]]
-                nx_px = max(0, min(CW - tw_, st["px"] + dx))
-                ny_px = max(0, min(CH - th_, st["py"] + dy))
-                lx = min_x + (nx_px - PAD) / k
-                ly = min_y + (ny_px - PAD) / k
-                cand_x, cand_y = [], []
-                for other in active:
-                    if other["name"] == mon["name"]:
-                        continue
-                    ow, oh = sizes[other["name"]]
-                    cand_x += [other["x"], other["x"] + ow, other["x"] - lw, other["x"] + ow - lw,
-                               other["x"] + (ow - lw) // 2]
-                    cand_y += [other["y"], other["y"] + oh, other["y"] - lh, other["y"] + oh - lh,
-                               other["y"] + (oh - lh) // 2]
-                mon["x"] = int(snap(lx, cand_x))
-                mon["y"] = int(snap(ly, cand_y))
-                px2, py2 = px_pos(mon)
-                fixed.move(tile, px2, py2)
-                st["moved"] = True
+            def on_update(_g, dx, dy, st=state, nom=m["name"]):
+                tile_, tw_, th_ = tiles[nom]
+                cur = pos[nom]
+                tx = max(0, min(CW - tw_, st["px"] + dx))
+                ty = max(0, min(CH - th_, st["py"] + dy))
+                nx = max(0, min(CW - tw_, snap_px(tx, candidates(nom, "x"))))
+                ny = max(0, min(CH - th_, snap_px(ty, candidates(nom, "y"))))
+                # Überlappen ist während des Ziehens erlaubt (der gezogene
+                # Bildschirm liegt dann sichtbar über dem anderen); beim
+                # Loslassen tauschen die beiden die Plätze.
+                if nx != cur[0] or ny != cur[1]:
+                    st["moved"] = True
+                cur[0], cur[1] = nx, ny
+                fixed.move(tile_, nx, ny)
 
-            def on_end(_g, dx, dy, st=state, mon=m):
-                if st.get("moved") and (abs(dx) > 2 or abs(dy) > 2):
+            def on_end(_g, dx, dy, st=state, nom=m["name"]):
+                if not st["moved"] or (abs(dx) <= 2 and abs(dy) <= 2):
                     st["moved"] = False
-                    self.apply_positions(active)
+                    return
+                st["moved"] = False
+                psx, psy = pos[nom]
+                tw, th = tiles[nom][1], tiles[nom][2]
+                # Über einem anderen Bildschirm losgelassen -> Plätze tauschen.
+                hit, hit_area = None, 0
+                for oo in active:
+                    if oo["name"] == nom:
+                        continue
+                    ox, oy = pos[oo["name"]]
+                    ow, oh = sizes[oo["name"]]
+                    ix = max(0, min(psx + tw, ox + ow) - max(psx, ox))
+                    iy = max(0, min(psy + th, oy + oh) - max(psy, oy))
+                    if ix * iy > hit_area:
+                        hit, hit_area = oo, ix * iy
+                for mm in active:
+                    mm["x"], mm["y"] = orig[mm["name"]]
+                dragged = next(x for x in active if x["name"] == nom)
+                if hit is not None and hit_area >= 0.25 * tw * th:
+                    dragged["x"], hit["x"] = hit["x"], dragged["x"]
+                    dragged["y"], hit["y"] = hit["y"], dragged["y"]
+                else:
+                    dragged["x"] = int(round(min_x + (psx - PAD) / k))
+                    dragged["y"] = int(round(min_y + (psy - PAD) / k))
+                    # Kanten der Nachbarn exakt treffen (Toleranz ~ TOL_PX).
+                    tol = max(4.0, TOL_PX / k)
+                    dw, dh = sizes[nom]
+                    for oo in active:
+                        if oo["name"] == nom:
+                            continue
+                        ow, oh = sizes[oo["name"]]
+                        for edge in (oo["x"], oo["x"] + ow, oo["x"] - dw, oo["x"] + ow - dw):
+                            if abs(dragged["x"] - edge) <= tol:
+                                dragged["x"] = edge
+                                break
+                        for edge in (oo["y"], oo["y"] + oh, oo["y"] - dh, oo["y"] + oh - dh):
+                            if abs(dragged["y"] - edge) <= tol:
+                                dragged["y"] = edge
+                                break
+                self.apply_positions(active)
 
             gesture = Gtk.GestureDrag()
             gesture.set_button(1)
@@ -1057,8 +1111,8 @@ class SettingsWindow(Gtk.ApplicationWindow):
             tile.add_controller(gesture)
 
         hint = text_label(
-            "Rechtecke mit der Maus verschieben – sie rasten an Kanten und am 20-px-Raster ein. "
-            "Änderungen werden beim Loslassen sofort übernommen.",
+            "Rechtecke mit der Maus verschieben – sie rasten an Kanten und am Raster ein. "
+            "Übereinander losgelassen tauschen zwei Bildschirme die Plätze.",
             "mon-hint",
         )
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
