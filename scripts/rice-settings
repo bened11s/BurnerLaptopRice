@@ -75,6 +75,7 @@ run_action() {
 		wallpaper-pick)   "$SCRIPTS/rice-wall" ;;
 		wallpaper-random) "$SCRIPTS/rice-wall" --random ;;
 		wallpaper-fav)    "$SCRIPTS/rice-wall" --favorite ;;
+		wallhaven-open)   setsid "$SCRIPTS/rice-wallhaven" >/dev/null 2>&1 & ;;
 		colors-regen)     "$SCRIPTS/rice-wall" --restore && notify "Farben neu erzeugt" ;;
 		gtk-on)           "$SCRIPTS/rice-wall" --restore && notify "GTK-Farben an" ;;
 		gtk-off)          "$SCRIPTS/rice-wall" --gtk-off && notify "GTK-Farben aus" ;;
@@ -227,6 +228,7 @@ EOF
 page_wallpaper() {
 	cat <<EOF
 󰸉  Wallpaper auswählen|wallpaper-pick
+󰋩  Wallhaven durchsuchen|wallhaven-open
 󰏬  Wallpaper zufällig|wallpaper-random
 󰓎  Aktuelles als Favorit merken|wallpaper-fav
 󰏘  Farben aus Wallpaper neu erzeugen|colors-regen
@@ -334,7 +336,7 @@ while :; do
 			# Nach einer Aktion zurück auf die Startseite, außer bei
 			# Aktionen, die selbst ein Fenster öffnen (Editor, Picker).
 			case "$action" in
-				wallpaper-pick|monitors-list|monitors-apply|monitors-save|keybinds|keybinds-edit|hypr-edit|idle-edit|emoji|power|lock|to-main) exit 0 ;;
+				wallpaper-pick|wallhaven-open|monitors-list|monitors-apply|monitors-save|keybinds|keybinds-edit|hypr-edit|idle-edit|emoji|power|lock|to-main) exit 0 ;;
 			esac
 			page="main"
 			;;

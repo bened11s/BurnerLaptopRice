@@ -1,5 +1,19 @@
 # Änderungen
 
+## v1.5.1
+
+- **Energieprofil**: wird in der Leiste nur noch im Akkubetrieb angezeigt und
+  startet standardmäßig mit Auslastung (`performance`).
+- Fällt `power-profiles-daemon` auf `placeholder` zurück (kein Performance),
+  setzt `rice-power-profile` CPU-Governor (`performance`/`schedutil`/`powersave`)
+  und Boost selbst und merkt sich das Profil in `$STATE/power-profile`.
+- **Bildschirm-Automation**: Sobald ein externer Monitor angeschlossen ist
+  (Dock/HDMI/DP/DVI), geht das interne Laptop-Panel aus; ohne externen Monitor
+  sofort wieder an. `hyprland.lua` reagiert auf Monitor-Ereignisse, der neue
+  Wächter `burner-display-auto` prüft zusätzlich alle 0,25 s.
+- **Deckel**: Standby bei geschlossenem Deckel deaktiviert (logind `ignore`),
+  der Laptop bleibt auch ohne externen Monitor wach.
+
 ## v1.5.0
 
 - **Anordnung der Monitore im Einstellungsfenster ändern**: Seite *Monitore* zeigt

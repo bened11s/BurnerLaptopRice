@@ -31,7 +31,7 @@ Hyprland 0.57+**.
 | **Screenshots** | Overlay (Quickshell) mit eingefrorenem Bild: Bereich ziehen, Fenster anklicken oder Monitor; `C` kopieren, `S` speichern, `E` swappy, `T` Text (OCR), `Q` QR-Code, `R` aufnehmen; `Print` nimmt den fokussierten Monitor auf (`~/Bilder/Screenshots`) |
 | **Emoji** | Picker aus der Unicode-Datenbank (`SUPER + Period`), Auswahl in der Zwischenablage |
 | **Tastenkürzel** | durchsuchbare Übersicht der aktiven Binds (`SUPER + K`) |
-| **Monitore** | Anordnung im Fenster ändern (◀ ▶ verschieben, Drehung, Skalierung, Ein/Aus – wirkt sofort), Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
+| **Monitore** | Anordnung im Fenster ändern (Monitore per Drag & Drop verschieben, Drehung, Skalierung, Ein/Aus – wirkt sofort), Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
 | **Einstellungen** | GTK-Fenster (`SUPER + SHIFT + G`): Seitenleiste mit Suche, Karten mit Schaltern und Reglern – Wallpaper, Darstellung, Leiste, Benachrichtigungen, Monitore, System, Sitzung |
 | **Darstellung** | Rundung, Deckkraft, Schriftgröße/-stärke der Leiste – `rice-appearance`, schreibt `waybar/style.css` aus `style.css.in` |
 | **Leiste** | Module einzeln an/aus (CPU/GPU/RAM, Medien, Tray, Glocke, 12-h-Uhr) – `rice-bar`, Zustand in `$STATE/bar.json` |
@@ -39,7 +39,8 @@ Hyprland 0.57+**.
 | **Selbsttest** | `rice-doctor` prüft Abhängigkeiten, Config, Dienste, Bildschirme, Wallpaper und Befehle; `--fix` repariert, was es reparieren kann (Dienste, eingefrorene Bildschirme, Wallpaper, Verlinkung) |
 | **Funktionstest** | `rice-smoke` testet die Werkzeuge einmal echt durch (Tastenkürzel, Emoji, Darstellung, Leiste, Energieprofil, Monitorprofile, Wallpaper, Sicherung, Update, kurze Testaufnahme); `--quick` lässt Aufnahme und Update aus |
 | **Update** | `rice-update` sichert vorher automatisch, holt Änderungen aus dem Repo, installiert sie, lädt die Rice neu und prüft sie; `--check` fragt nur nach |
-| **Energie** | Energieprofil von `power-profiles-daemon` in der Leiste (`rice-power-profile`): Klick schaltet Auslastung → Ausgewogen → Stromsparen |
+| **Energie** | Energieprofil in der Leiste (`rice-power-profile`): nur im Akkubetrieb sichtbar, Standard Auslastung; Klick schaltet Auslastung → Ausgewogen → Stromsparen. Wo `power-profiles-daemon` kein Performance anbietet, regelt der Fallback CPU-Governor und Boost direkt |
+| **Bildschirme** | `rice-display-auto` schaltet das Laptop-Panel aus, sobald ein externer Monitor (Dock, HDMI, DP, DVI) verbunden ist, und sofort wieder an, wenn keiner mehr da ist |
 | **Sicherung** | `rice-backup` archiviert Config, Skripte und Einstellungen nach `~/.local/state/burner-rice/backups/`; `--restore latest` spielt sie zurück und installiert neu |
 
 ## Installation
@@ -96,6 +97,7 @@ rice-wall                  # Bild mit rofi wählen
 rice-wall bild.jpg         # direkt setzen
 rice-wall --random         # zufällig
 rice-wall --wallhaven 猫   # zufälliges Wallhaven-Bild (SFW) laden
+rice-wallhaven             # Wallhaven-Suche mit Kacheln, Desktop-Vorschau, Download
 rice-wall --favorite       # aktuelles Bild als Favorit merken
 ```
 
@@ -185,7 +187,7 @@ rofi/mako/hyprlock das Gegenstück.
 | `SUPER + ALT + V` | aus Zwischenablage löschen |
 | `SUPER + SHIFT + C` | Farbpipette |
 | `SUPER + SHIFT + W` | zufälliges Wallpaper |
-| `SUPER + ALT + W` | Wallhaven-Suche |
+| `SUPER + ALT + W` | Wallhaven-Suche (`rice-wallhaven`): Vorschau, Doppelklick/Enter lädt + setzt, Rechtsklick/Shift+Enter lädt nur, Esc schließt |
 | `CTRL + SUPER + SHIFT + T` | Farben neu aus dem Wallpaper |
 | `CTRL + ALT + R` | Aufnahme an/aus |
 | `SUPER + ALT + R` | Aufnahme mit Ton |
@@ -214,12 +216,12 @@ config/
   fastfetch/   config.jsonc – Arch-Logo + Systeminfos (aus matugen)
   mako/        config (Farben kommen aus colors.conf)
   matugen/     config + Templates für alle Farbdateien
-scripts/       rice-switch, rice-wall, rice-settings(-gui), rice-appearance, rice-bar,
+scripts/       rice-switch, rice-wall, rice-wallhaven(+wallhaven.py), rice-settings(-gui), rice-appearance, rice-bar,
                rice-power, rice-kill, rice-doctor, rice-smoke, rice-update,
                rice-backup, rice-power-profile,
                rice-waybar, rice-bluetooth, rice-wifi, rice-toggle, rice-record,
                rice-emoji, rice-keybinds, rice-monitors, rice-monitor-guard,
-               rice-lockguard, rice-unlock
+               rice-display-auto, rice-lockguard, rice-unlock, rice-wallhaven
 wallpapers/    default.jpg
 VERSION        Version der Rice (auch im Fenstertitel und im Selbsttest)
 CHANGELOG.md   Änderungen je Version

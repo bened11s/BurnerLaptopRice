@@ -3,9 +3,10 @@
 #  BurnerLaptopRice · Installation
 #
 #  Kopiert die Rice nach ~/.local/share/burner-rice und legt die Befehle
-#  rice-switch / rice-wall / rice-power / rice-kill / rice-waybar /
-#  rice-bluetooth / rice-wifi in ~/.local/bin ab. Es werden KEINE Dateien in
-#  ~/.config veraendert – die Rice wird per `rice-switch burner` in die
+#  rice-switch / rice-wall / rice-wallhaven / rice-power / rice-kill /
+#  rice-waybar / rice-bluetooth / rice-wifi in ~/.local/bin ab. Es werden
+#  KEINE Dateien in ~/.config veraendert – die Rice wird per
+#  `rice-switch burner` in die
 #  laufende Session geladen.
 # ===========================================================================
 set -euo pipefail
@@ -34,6 +35,7 @@ if [ "${1:-}" = "--uninstall" ]; then
 	systemctl --user stop burner-idle.service >/dev/null 2>&1 || true
 	systemctl --user stop burner-lockguard.service >/dev/null 2>&1 || true
 	systemctl --user stop burner-monitor-guard.service >/dev/null 2>&1 || true
+	systemctl --user stop burner-display-auto.service >/dev/null 2>&1 || true
 	[ -x "$DEST/scripts/rice-wall" ] && "$DEST/scripts/rice-wall" --gtk-off >/dev/null 2>&1 || true
 	FISH_CFG="$HOME/.config/fish/config.fish"
 	if [ -f "$FISH_CFG" ]; then
@@ -47,7 +49,7 @@ if [ "${1:-}" = "--uninstall" ]; then
 	pkill -x hypridle 2>/dev/null || true
 	pkill -x awww-daemon 2>/dev/null || true
 	rm -rf "$DEST"
-	for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-monitor-guard rice-doctor rice-update rice-backup rice-power-profile rice-smoke; do
+	for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-wallhaven rice-monitor-guard rice-display-auto rice-doctor rice-update rice-backup rice-power-profile rice-smoke; do
 		[ -L "$BIN/$f" ] && rm -f "$BIN/$f"
 	done
 
@@ -88,9 +90,14 @@ fi
 
 echo "==> Skripte ausfuehrbar machen"
 chmod +x "$DEST"/scripts/* "$DEST"/config/hypr/scripts/*.sh
-for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-monitor-guard rice-doctor rice-update rice-backup rice-power-profile rice-smoke; do
+for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-wallhaven rice-monitor-guard rice-display-auto rice-doctor rice-update rice-backup rice-power-profile rice-smoke; do
 	ln -sfn "$DEST/scripts/$f" "$BIN/$f"
 done
+
+echo "==> Energieprofil initialisieren (Standard: performance)"
+if [ ! -f "$STATE/power-profile" ] && [ -x "$DEST/scripts/rice-power-profile" ]; then
+	"$DEST/scripts/rice-power-profile" set performance >/dev/null 2>&1 || true
+fi
 
 echo "==> Leiste rendern (waybar/config.jsonc)"
 [ -x "$DEST/scripts/rice-bar" ] && "$DEST/scripts/rice-bar" render >/dev/null
@@ -124,6 +131,7 @@ echo "  rice-switch burner   – Rice einschalten (jederzeit, ohne Logout)"
 echo "  rice-switch main     – zurueck zur Hyprland-Rice"
 echo "  rice-switch status   – was laeuft?"
 echo "  rice-wall            – Wallpaper + Farben wechseln"
+echo "  rice-wallhaven       – Wallhaven-Suche mit Vorschau"
 echo "  rice-bluetooth       – Bluetooth-Geraete verbinden/koppeln"
 echo "  rice-wifi            – WLAN verbinden/trennen"
 echo

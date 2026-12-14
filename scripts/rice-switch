@@ -112,6 +112,16 @@ start_burner_apps() {
 			"$RICE_DIR/scripts/rice-monitor-guard" \
 			|| nohup "$RICE_DIR/scripts/rice-monitor-guard" >"$STATE/monitor-guard.log" 2>&1 &
 	fi
+
+	# Laptop-Panel aus, sobald ein externer Monitor haengt, sonst sofort an
+	if ! systemctl --user is-active --quiet burner-display-auto.service 2>/dev/null; then
+		systemd-run --user --unit=burner-display-auto --collect --quiet \
+			--property=Restart=always --property=RestartSec=3 \
+			--setenv=WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" \
+			--setenv=HYPRLAND_INSTANCE_SIGNATURE="${HYPRLAND_INSTANCE_SIGNATURE:-}" \
+			"$RICE_DIR/scripts/rice-display-auto" \
+			|| nohup "$RICE_DIR/scripts/rice-display-auto" >"$STATE/display-auto.log" 2>&1 &
+	fi
 }
 
 stop_burner_apps() {
@@ -122,8 +132,10 @@ stop_burner_apps() {
 	systemctl --user stop burner-idle.service >/dev/null 2>&1
 	systemctl --user stop burner-lockguard.service >/dev/null 2>&1
 	systemctl --user stop burner-monitor-guard.service >/dev/null 2>&1
+	systemctl --user stop burner-display-auto.service >/dev/null 2>&1
 	pkill -fx ".*/rice-lockguard" 2>/dev/null
 	pkill -fx ".*/rice-monitor-guard" 2>/dev/null
+	pkill -fx ".*/rice-display-auto" 2>/dev/null
 	pkill -x hypridle 2>/dev/null
 	pkill -x awww-daemon 2>/dev/null
 	sleep 0.3

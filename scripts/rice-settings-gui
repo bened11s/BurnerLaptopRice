@@ -28,7 +28,7 @@ HOME = os.path.expanduser("~")
 
 APPEARANCE_DEFAULT = {
     "radius": 20,
-    "alpha": 1.0,
+    "alpha": 0.88,
     "size": 96,
     "weight": 500,
     "font": "Noto Sans, JetBrainsMono Nerd Font Propo",
@@ -561,7 +561,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
     # -- Darstellung -------------------------------------------------------- #
     def page_darstellung(self):
         radius = float(self.appearance.get("radius", 20))
-        alpha = float(self.appearance.get("alpha", 1.0))
+        alpha = float(self.appearance.get("alpha", 0.88))
         size = float(self.appearance.get("size", 96))
 
         def save(key, value):

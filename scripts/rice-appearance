@@ -14,7 +14,7 @@ mkdir -p "$STATE"
 [ -f "$CFG" ] || cat >"$CFG" <<'EOF'
 {
   "radius": 20,
-  "alpha": 1.0,
+  "alpha": 0.88,
   "font": "Noto Sans, JetBrainsMono Nerd Font Propo",
   "weight": 500,
   "size": 96
@@ -42,7 +42,7 @@ set_val() {
 render() {
 	local radius alpha font weight size
 	radius=$(get_val radius); radius=${radius:-20}
-	alpha=$(get_val alpha); alpha=${alpha:-1.0}
+	alpha=$(get_val alpha); alpha=${alpha:-0.88}
 	font=$(get_val font); font=${font:-JetBrainsMono Nerd Font Propo}
 	weight=$(get_val weight); weight=${weight:-500}
 	size=$(get_val size); size=${size:-96}
@@ -72,7 +72,7 @@ reset)
 	cat >"$CFG" <<'EOF'
 {
   "radius": 20,
-  "alpha": 1.0,
+  "alpha": 0.88,
   "font": "Noto Sans, JetBrainsMono Nerd Font Propo",
   "weight": 500,
   "size": 96

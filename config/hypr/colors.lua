@@ -2,104 +2,104 @@
 -- Neu erzeugen: rice-wall <bild>
 return {
 
-	background = "0e1513",
+	background = "111318",
 
 	error = "ffb4ab",
 
 	error_container = "93000a",
 
-	inverse_on_surface = "2b3230",
+	inverse_on_surface = "2f3036",
 
-	inverse_primary = "066b5b",
+	inverse_primary = "445e91",
 
-	inverse_surface = "dee4e0",
+	inverse_surface = "e2e2e9",
 
-	on_background = "dee4e0",
+	on_background = "e2e2e9",
 
 	on_error = "690005",
 
 	on_error_container = "ffdad6",
 
-	on_primary = "00382e",
+	on_primary = "102f60",
 
-	on_primary_container = "a0f2de",
+	on_primary_container = "d8e2ff",
 
-	on_primary_fixed = "00201a",
+	on_primary_fixed = "001a41",
 
-	on_primary_fixed_variant = "005144",
+	on_primary_fixed_variant = "2b4678",
 
-	on_secondary = "1d352f",
+	on_secondary = "293041",
 
-	on_secondary_container = "cde8e0",
+	on_secondary_container = "dbe2f9",
 
-	on_secondary_fixed = "06201a",
+	on_secondary_fixed = "141b2c",
 
-	on_secondary_fixed_variant = "334b45",
+	on_secondary_fixed_variant = "3f4759",
 
-	on_surface = "dee4e0",
+	on_surface = "e2e2e9",
 
-	on_surface_variant = "bfc9c4",
+	on_surface_variant = "c4c6d0",
 
-	on_tertiary = "113348",
+	on_tertiary = "402843",
 
-	on_tertiary_container = "c8e6ff",
+	on_tertiary_container = "fbd7fc",
 
-	on_tertiary_fixed = "001e2e",
+	on_tertiary_fixed = "29132d",
 
-	on_tertiary_fixed_variant = "2a4a5f",
+	on_tertiary_fixed_variant = "583e5b",
 
-	outline = "89938f",
+	outline = "8e9099",
 
-	outline_variant = "3f4946",
+	outline_variant = "44474f",
 
-	primary = "84d6c2",
+	primary = "adc6ff",
 
-	primary_container = "005144",
+	primary_container = "2b4678",
 
-	primary_fixed = "a0f2de",
+	primary_fixed = "d8e2ff",
 
-	primary_fixed_dim = "84d6c2",
+	primary_fixed_dim = "adc6ff",
 
 	scrim = "000000",
 
-	secondary = "b1ccc4",
+	secondary = "bfc6dc",
 
-	secondary_container = "334b45",
+	secondary_container = "3f4759",
 
-	secondary_fixed = "cde8e0",
+	secondary_fixed = "dbe2f9",
 
-	secondary_fixed_dim = "b1ccc4",
+	secondary_fixed_dim = "bfc6dc",
 
 	shadow = "000000",
 
-	source_color = "047b69",
+	source_color = "4285f4",
 
-	surface = "0e1513",
+	surface = "111318",
 
-	surface_bright = "343b38",
+	surface_bright = "37393e",
 
-	surface_container = "1b211f",
+	surface_container = "1e1f25",
 
-	surface_container_high = "252b29",
+	surface_container_high = "282a2f",
 
-	surface_container_highest = "303634",
+	surface_container_highest = "33353a",
 
-	surface_container_low = "171d1b",
+	surface_container_low = "1a1b20",
 
-	surface_container_lowest = "090f0e",
+	surface_container_lowest = "0c0e13",
 
-	surface_dim = "0e1513",
+	surface_dim = "111318",
 
-	surface_tint = "84d6c2",
+	surface_tint = "adc6ff",
 
-	surface_variant = "3f4946",
+	surface_variant = "44474f",
 
-	tertiary = "aacbe4",
+	tertiary = "debcdf",
 
-	tertiary_container = "2a4a5f",
+	tertiary_container = "583e5b",
 
-	tertiary_fixed = "c8e6ff",
+	tertiary_fixed = "fbd7fc",
 
-	tertiary_fixed_dim = "aacbe4",
+	tertiary_fixed_dim = "debcdf",
 
 }

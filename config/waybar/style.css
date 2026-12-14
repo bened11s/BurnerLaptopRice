@@ -1,11 +1,12 @@
-/* BurnerLaptopRice · waybar
+/* Cinder · waybar
  * Vorlage – wird von `rice-appearance render` nach style.css geschrieben.
- * Platzhalter: 20 0.86 JetBrainsMono Nerd Font Propo 500 96
+ * Oberflächen aus der matugen-Palette: weiches Licht von oben, satter Kern,
+ * feine Kante und eine ruhige, Material-You-nahe Akzentsetzung.
  */
 @import "colors.css";
 
 * {
-    font-family: "JetBrainsMono Nerd Font Propo";
+    font-family: "Noto Sans, JetBrainsMono Nerd Font Propo";
     font-weight: 500;
     min-height: 0;
     font-size: 96%;
@@ -23,52 +24,114 @@ window#waybar.empty #window {
 
 tooltip {
     color: @on_surface;
-    background-color: alpha(@surface_container, 0.96);
-    border: 1px solid alpha(@outline_variant, 0.7);
+    background-color: alpha(@surface_container_high, 0.98);
+    border: 1px solid alpha(mix(@outline_variant, @primary, 0.12), 0.55);
     border-radius: 20px;
-    padding: 6px 10px;
+    padding: 7px 11px;
+    box-shadow:
+        inset 0 1px 0 alpha(@on_surface, 0.08),
+        inset 0 -1px 0 alpha(@scrim, 0.28);
 }
 
 tooltip label {
     color: @on_surface;
 }
 
-/* ----- Modulgruppen: schwebende Karten wie die Notch ----- */
+/* ----- Modulgruppen: drei schwebende Karten ----- */
 .modules-left,
 .modules-center,
 .modules-right {
-    background-color: alpha(@surface_container, 0.86);
-    color: @on_surface_variant;
-    border: 1px solid alpha(@outline_variant, 0.55);
+    color: mix(@on_surface_variant, @on_surface, 0.22);
     border-radius: 20px;
-    padding: 2px 6px;
+}
+
+/* Seitenkarten: zurückhaltend, aber mit klarer Lichtkante */
+.modules-left,
+.modules-right {
+    background-color: alpha(@surface_container, 0.88);
+    background-image: linear-gradient(
+        to bottom,
+        alpha(mix(@surface_container, @on_surface, 0.065), 0.88) 0%,
+        alpha(@surface_container, 0.88) 52%,
+        alpha(mix(@surface_container, @surface_container_lowest, 0.38), 0.88) 100%
+    );
+    border: 1px solid alpha(mix(@outline_variant, @primary, 0.08), 0.40);
+    padding: 2px 8px;
+    box-shadow:
+        inset 0 1px 0 alpha(@on_surface, 0.075),
+        inset 0 -1px 0 alpha(@scrim, 0.30);
+}
+
+/* Mitte: die Notch – einen Hauch heller, wärmer im Ton, präsenter */
+.modules-center {
+    background-color: alpha(@surface_container, 0.88);
+    background-image: linear-gradient(
+        to bottom,
+        alpha(mix(mix(@surface_container, @primary, 0.035), @on_surface, 0.10), 0.88) 0%,
+        alpha(mix(@surface_container, @primary, 0.02), 0.88) 48%,
+        alpha(mix(@surface_container, @surface_container_lowest, 0.42), 0.88) 100%
+    );
+    border: 1px solid alpha(mix(@outline_variant, @primary, 0.20), 0.60);
+    padding: 3px 12px;
+    box-shadow:
+        inset 0 1px 0 alpha(@on_surface, 0.12),
+        inset 0 -1px 0 alpha(@scrim, 0.36);
 }
 
 /* ----- Workspaces ----- */
 #workspaces button {
-    color: @outline;
+    color: alpha(@on_surface_variant, 0.58);
+    background-color: transparent;
     box-shadow: none;
     text-shadow: none;
     padding: 2px 6px;
     margin: 1px 0px;
     border-radius: 10px;
-    transition: all 0.25s ease;
+    transition: all 0.22s ease;
 }
 
 #workspaces button:hover {
     color: @on_surface;
-    background-color: alpha(@on_surface, 0.08);
+    background-image: linear-gradient(
+        to bottom,
+        alpha(@on_surface, 0.11),
+        alpha(@on_surface, 0.055)
+    );
+    box-shadow: inset 0 1px 0 alpha(@on_surface, 0.10);
 }
 
 #workspaces button.active {
-    color: @primary;
-    background-color: alpha(@primary, 0.16);
+    color: @on_primary;
+    background-image: linear-gradient(
+        to bottom,
+        shade(@primary, 1.07) 0%,
+        @primary 52%,
+        shade(@primary, 0.91) 100%
+    );
     padding: 2px 10px;
+    box-shadow:
+        inset 0 1px 0 alpha(#ffffff, 0.42),
+        inset 0 -1px 0 alpha(@on_primary, 0.22),
+        0 1px 2px alpha(@scrim, 0.35);
+}
+
+#workspaces button.active:hover {
+    background-image: linear-gradient(
+        to bottom,
+        shade(@primary, 1.04) 0%,
+        shade(@primary, 0.98) 55%,
+        shade(@primary, 0.89) 100%
+    );
 }
 
 #workspaces button.urgent {
     color: @error;
-    background-color: alpha(@error, 0.16);
+    background-image: linear-gradient(
+        to bottom,
+        alpha(@error, 0.22),
+        alpha(@error, 0.13)
+    );
+    box-shadow: inset 0 0 0 1px alpha(@error, 0.28);
 }
 
 /* ----- Einzelmodule ----- */
@@ -79,6 +142,7 @@ tooltip label {
 #custom-gpu,
 #memory,
 #custom-power,
+#custom-power-profile,
 #custom-sep,
 #custom-mako,
 #mpris,
@@ -91,6 +155,9 @@ tooltip label {
 
 #clock {
     color: @on_surface;
+    font-size: 106%;
+    font-weight: 600;
+    padding: 0px 4px;
 }
 
 /* ----- Zustaende ----- */
@@ -126,6 +193,32 @@ tooltip label {
 
 #custom-power {
     color: @error;
+}
+
+#custom-power-profile {
+    color: @secondary;
+}
+
+/* ----- Interaktive Module: sanfte, taktile Rueckmeldung ----- */
+#bluetooth,
+#custom-mako,
+#custom-power,
+#custom-power-profile,
+#network,
+#pulseaudio,
+#tray {
+    border-radius: 10px;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+#bluetooth:hover,
+#custom-mako:hover,
+#custom-power:hover,
+#custom-power-profile:hover,
+#network:hover,
+#pulseaudio:hover,
+#tray:hover {
+    background-color: alpha(@on_surface, 0.07);
 }
 
 @keyframes blink {

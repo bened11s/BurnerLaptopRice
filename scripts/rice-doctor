@@ -55,7 +55,7 @@ else say_warn "Umschaltung: Haupt-Rice aktiv"; fi
 say_ok "Keybinds geladen: $(hyprctl -j binds 2>/dev/null | jq 'length')"
 
 section "Dienste"
-for u in burner-idle burner-lockguard burner-monitor-guard; do
+for u in burner-idle burner-lockguard burner-monitor-guard burner-display-auto; do
 	if systemctl --user is-active --quiet "$u.service" 2>/dev/null; then say_ok "$u läuft"
 	else say_warn "$u ist nicht aktiv"; fi
 done
