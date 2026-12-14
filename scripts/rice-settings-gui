@@ -14,6 +14,8 @@ import os
 import re
 import subprocess
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import gi
 
@@ -55,9 +57,31 @@ FALLBACK = {
     "primary": "#84d6c2",
     "on_primary": "#00382e",
     "primary_container": "#005144",
+    "on_primary_container": "#b8f5e8",
+    "secondary": "#84d6c2",
     "error": "#ffb4ab",
     "tertiary": "#f0d080",
 }
+
+THEME_MODES = [
+    ("auto", "Auto"),
+    ("dark", "Dunkel"),
+    ("light", "Hell"),
+]
+THEME_VARIANTS = [
+    ("auto", "Auto"),
+    ("tonalspot", "Tonal Spot"),
+    ("vibrant", "Vibrant"),
+    ("expressive", "Expressive"),
+    ("fidelity", "Fidelity"),
+    ("fruitsalad", "Fruit Salad"),
+    ("monochrome", "Monochrom"),
+    ("neutral", "Neutral"),
+    ("rainbow", "Regenbogen"),
+    ("content", "Content"),
+]
+VARIANT_LABELS = dict(THEME_VARIANTS)
+MODE_LABELS = dict(THEME_MODES)
 
 
 # --------------------------------------------------------------------------- #
@@ -198,14 +222,79 @@ button.pill:hover {{
 }}
 button.pill.accent {{
     background-color: {c['primary']};
+    background-image: none;
     color: {c['on_primary']};
-    border: none;
+    border: 1px solid {c['primary']};
 }}
 button.pill.accent:hover {{
     background-color: alpha({c['primary']}, 0.85);
+    background-image: none;
 }}
 button.pill.danger {{
     color: {c['error']};
+}}
+button.pill.active {{
+    background-color: {c['primary_container']};
+    color: {c['on_primary_container']};
+    border-color: {c['primary']};
+}}
+button.pill.active:hover {{
+    background-color: alpha({c['primary']}, 0.32);
+}}
+button.chip {{
+    padding: 4px 12px;
+    font-size: 0.9em;
+}}
+.theme-panel {{
+    padding: 16px 18px;
+}}
+.theme-swatch {{
+    min-width: 34px;
+    min-height: 34px;
+    border-radius: 999px;
+    border: 2px solid alpha({c['on_surface']}, 0.22);
+}}
+.theme-swatch.bg {{ background-color: {c['background']}; }}
+.theme-swatch.surface {{ background-color: {c['surface_container_high']}; }}
+.theme-swatch.primary {{ background-color: {c['primary']}; }}
+.theme-swatch.secondary {{ background-color: {c['secondary']}; }}
+.theme-swatch.tertiary {{ background-color: {c['tertiary']}; }}
+button.palette-card {{
+    background-color: {c['surface_container']};
+    background-image: none;
+    border: 2px solid {c['outline_variant']};
+    border-radius: 14px;
+    padding: 0;
+    color: {c['on_surface']};
+}}
+button.palette-card:hover {{
+    border-color: {c['primary']};
+    background-color: {c['surface_container_high']};
+    background-image: none;
+}}
+button.palette-card.active {{
+    border-color: {c['primary']};
+    background-color: {c['primary_container']};
+    box-shadow: 0 0 0 1px {c['primary']};
+}}
+.palette-card-inner {{
+    padding: 8px;
+}}
+.palette-preview {{
+    border-radius: 10px;
+    padding: 9px 6px;
+    min-height: 44px;
+    border: 1px solid alpha({c['on_surface']}, 0.14);
+}}
+.palette-swatch {{
+    border-radius: 999px;
+    border: 1px solid alpha({c['on_surface']}, 0.22);
+}}
+.palette-card-label {{
+    font-weight: 600;
+    font-size: 0.84em;
+    margin-top: 6px;
+    margin-bottom: 2px;
 }}
 searchbar, searchentry {{
     border-radius: 999px;
@@ -334,11 +423,28 @@ def group(title: str) -> Gtk.Label:
     return text_label(title, "group-title")
 
 
+def chip_row(title: str, subtitle: str, options, active: str, on_pick, enabled: bool = True) -> Gtk.Box:
+    """Karte-Zeile mit umbrechenden Stil-Chips (5 pro Reihe)."""
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    box.add_css_class("card-row")
+    box.append(text_label(title, "row-title"))
+    box.append(text_label(subtitle, "row-sub"))
+    grid = Gtk.Grid(column_spacing=8, row_spacing=8)
+    for index, (value, label) in enumerate(options):
+        button = pill(label, lambda v=value, l=label: on_pick(v, l), css="pill chip")
+        if value == active:
+            button.add_css_class("active")
+        button.set_sensitive(enabled)
+        grid.attach(button, index % 5, index // 5, 1, 1)
+    box.append(grid)
+    return box
+
+
 # --------------------------------------------------------------------------- #
 # Fenster
 # --------------------------------------------------------------------------- #
 PAGES = [
-    ("aussehen", "Aussehen", "Wallpaper, Farben, GTK", "preferences-desktop-wallpaper-symbolic"),
+    ("aussehen", "Aussehen", "Wallpaper, Theme, Farben, GTK", "preferences-desktop-wallpaper-symbolic"),
     ("darstellung", "Darstellung", "Rundung, Deckkraft, Schrift", "applications-graphics-symbolic"),
     ("leiste", "Leiste", "Module und Uhrzeit", "video-display-symbolic"),
     ("netzwerk", "Netzwerk", "WLAN, Verbindungen", "network-wireless-symbolic"),
@@ -357,6 +463,9 @@ class SettingsWindow(Gtk.ApplicationWindow):
         self.palette = colors()
         self.appearance = load_json("appearance.json", APPEARANCE_DEFAULT)
         self.bar = load_json("bar.json", BAR_DEFAULT)
+        self.theme_preview_cache: dict[str, dict] = {}
+        self.theme_preview_pending: set[str] = set()
+        self.palette_cards: dict[str, dict] = {}
 
         self.toasts = Adw.ToastOverlay()
         self.set_child(self.toasts)
@@ -490,6 +599,179 @@ class SettingsWindow(Gtk.ApplicationWindow):
         for _key, row in self.nav_rows:
             row.set_visible(not needle or needle in row.search_text)
 
+    # -- Theme-Palettenkarten ---------------------------------------------- #
+    @staticmethod
+    def _set_provider_color(provider, color):
+        try:
+            provider.load_from_data(f"* {{ background-color: {color}; }}".encode())
+        except (GLib.Error, ValueError):
+            pass
+
+    def _make_palette_card(self, value, label, active, enabled, tooltip):
+        button = Gtk.Button()
+        button.add_css_class("palette-card")
+        if active:
+            button.add_css_class("active")
+        button.set_sensitive(enabled)
+        button.set_hexpand(True)
+        button.set_tooltip_text(tooltip)
+
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        inner.add_css_class("palette-card-inner")
+        preview = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
+        preview.add_css_class("palette-preview")
+        preview.set_halign(Gtk.Align.FILL)
+        preview.set_hexpand(True)
+        preview_provider = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider(
+            preview.get_style_context(),
+            preview_provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+        )
+        dots = {}
+        for role, size in [("primary", 26), ("secondary", 17), ("tertiary", 17)]:
+            dot = Gtk.Box()
+            dot.add_css_class("palette-swatch")
+            dot.set_size_request(size, size)
+            dot.set_halign(Gtk.Align.CENTER)
+            dot.set_valign(Gtk.Align.CENTER)
+            provider = Gtk.CssProvider()
+            Gtk.StyleContext.add_provider(
+                dot.get_style_context(),
+                provider,
+                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+            )
+            dots[role] = provider
+            preview.append(dot)
+        inner.append(preview)
+
+        label_widget = Gtk.Label(label=label)
+        label_widget.add_css_class("palette-card-label")
+        label_widget.set_halign(Gtk.Align.CENTER)
+        inner.append(label_widget)
+        button.set_child(inner)
+        card = {
+            "value": value,
+            "button": button,
+            "preview_provider": preview_provider,
+            "dots": dots,
+        }
+        return button, card
+
+    def _paint_palette_card(self, card, background, primary, secondary, tertiary):
+        self._set_provider_color(card["preview_provider"], background)
+        self._set_provider_color(card["dots"]["primary"], primary)
+        self._set_provider_color(card["dots"]["secondary"], secondary)
+        self._set_provider_color(card["dots"]["tertiary"], tertiary)
+
+    def _apply_palette_card_data(self, card, data):
+        colours = data.get("colours") if isinstance(data, dict) else None
+        if not isinstance(colours, dict):
+            return
+        self._paint_palette_card(
+            card,
+            colours.get("background", "#0e1513"),
+            colours.get("primary", "#84d6c2"),
+            colours.get("secondary", "#84d6c2"),
+            colours.get("tertiary", "#f0d080"),
+        )
+        if card.get("value") == "auto":
+            resolved_variant = data.get("resolved_variant")
+            resolved_mode = data.get("resolved_mode")
+            if resolved_variant or resolved_mode:
+                parts = [
+                    VARIANT_LABELS.get(resolved_variant, str(resolved_variant))
+                    if resolved_variant
+                    else "Auto",
+                    MODE_LABELS.get(resolved_mode, str(resolved_mode))
+                    if resolved_mode
+                    else "Auto",
+                ]
+                card["button"].set_tooltip_text("Automatisch: " + " · ".join(parts))
+
+    def _start_theme_previews(self, image, mode, items):
+        def work():
+            def one(pair):
+                key, variant = pair
+                data = None
+                try:
+                    proc = subprocess.run(
+                        [script("rice-theme"), "preview", image, variant, mode],
+                        capture_output=True,
+                        text=True,
+                        timeout=8,
+                        check=False,
+                    )
+                    if proc.returncode == 0 and proc.stdout.strip():
+                        data = json.loads(proc.stdout)
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    data = None
+                GLib.idle_add(self._theme_preview_ready, key, data)
+
+            try:
+                with ThreadPoolExecutor(max_workers=5) as pool:
+                    list(pool.map(one, items))
+            except Exception:
+                for key, _variant in items:
+                    GLib.idle_add(self._theme_preview_ready, key, None)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _theme_preview_ready(self, key, data):
+        self.theme_preview_pending.discard(key)
+        if isinstance(data, dict):
+            self.theme_preview_cache[key] = data
+            card = self.palette_cards.get(key)
+            if card is not None:
+                self._apply_palette_card_data(card, data)
+        return False
+
+    def palette_card_row(self, title, subtitle, options, active, on_pick, enabled, current_path, mode):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.add_css_class("card-row")
+        box.append(text_label(title, "row-title"))
+        box.append(text_label(subtitle, "row-sub"))
+
+        grid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True)
+        missing = []
+        palette = self.palette
+        for index, (value, label) in enumerate(options):
+            tooltip = (
+                "Automatisch aus dem Wallpaper"
+                if value == "auto"
+                else f"Palette {label} für dieses Wallpaper"
+            )
+            button, card = self._make_palette_card(value, label, value == active, enabled, tooltip)
+            key = f"{current_path}|{mode}|{value}"
+            self.palette_cards[key] = card
+            cached = self.theme_preview_cache.get(key)
+            if cached:
+                self._apply_palette_card_data(card, cached)
+            else:
+                self._paint_palette_card(
+                    card,
+                    palette.get("background", "#0e1513"),
+                    palette.get("primary", "#84d6c2"),
+                    palette.get("secondary", "#84d6c2"),
+                    palette.get("tertiary", "#f0d080"),
+                )
+                if (
+                    enabled
+                    and current_path
+                    and os.path.isfile(current_path)
+                    and key not in self.theme_preview_pending
+                ):
+                    missing.append((key, value))
+            button.connect("clicked", lambda _b, v=value, l=label: on_pick(v, l))
+            grid.attach(button, index % 5, index // 5, 1, 1)
+
+        if missing:
+            for key, _value in missing:
+                self.theme_preview_pending.add(key)
+            self._start_theme_previews(current_path, mode, missing)
+        box.append(grid)
+        return box
+
     # -- Aussehen ----------------------------------------------------------- #
     def page_aussehen(self):
         wallpaper = os.path.basename(
@@ -531,6 +813,67 @@ class SettingsWindow(Gtk.ApplicationWindow):
         wh_box.append(pill("Öffnen", wallhaven, accent=True))
         wh_box.append(pill("Zufall", wallhaven_random))
 
+        # Theme: Modus/Stil global und Pin pro Wallpaper (wie Hyprland-Rice)
+        theme = load_json("theme.json", {"mode": "auto", "variant": "auto"})
+        pinned_map = load_json("variants.json", {})
+        current_path = os.path.realpath(os.path.join(STATE, "current_wallpaper"))
+        pin = pinned_map.get(current_path) if isinstance(pinned_map.get(current_path), str) else None
+        current_meta = load_json("theme-current.json", {})
+        meta_matches = current_meta.get("wallpaper") == current_path
+        resolved_variant = (current_meta.get("resolved_variant") if meta_matches else None) or pin or theme.get("variant", "auto")
+        resolved_mode = (current_meta.get("resolved_mode") if meta_matches else None) or theme.get("mode", "auto")
+        variant_name = VARIANT_LABELS.get(resolved_variant, str(resolved_variant))
+        mode_name = MODE_LABELS.get(resolved_mode, str(resolved_mode))
+        if pin:
+            detail = f"Stil {VARIANT_LABELS.get(pin, pin)} ist für dieses Wallpaper festgelegt"
+        elif theme.get("variant", "auto") != "auto":
+            detail = "Globaler Stil · Auto-Modus folgt der Helligkeit des Bildes"
+        else:
+            detail = "Automatisch aus dem Wallpaper gewählt"
+
+        palette_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        palette_panel.add_css_class("theme-panel")
+        palette_head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        palette_info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        palette_info.set_hexpand(True)
+        palette_info.append(text_label(f"Aktiv: {variant_name} · {mode_name}", "row-title"))
+        palette_info.append(text_label(detail, "row-sub"))
+        palette_head.append(palette_info)
+        palette_head.append(
+            pill("Zufällig", lambda: self.action(f"{script('rice-theme')} random", "Zufälliges Farbschema"), accent=True)
+        )
+        palette_panel.append(palette_head)
+
+        mode_buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        for value, label in THEME_MODES:
+            button = pill(
+                label,
+                lambda v=value, l=label: self.action(
+                    f"{script('rice-theme')} set-mode {v}", f"Modus: {l} ({'automatisch' if v == 'auto' else 'fest'})"
+                ),
+            )
+            if theme.get("mode", "auto") == value:
+                button.add_css_class("active")
+            mode_buttons.append(button)
+
+        mode_row = card_row(
+            "Modus",
+            "Dunkel oder hell; Auto wählt anhand des Wallpapers",
+            mode_buttons,
+        )
+
+        def pick_wall_variant(value, label):
+            self.action(
+                f"{script('rice-theme')} set-wall-variant {value}",
+                "Wallpaper-Stil: Auto" if value == "auto" else f"Wallpaper-Stil: {label}",
+            )
+
+        def pick_global_variant(value, label):
+            self.action(
+                f"{script('rice-theme')} set-variant {value}",
+                "Globaler Stil: Auto" if value == "auto" else f"Globaler Stil: {label}",
+            )
+
         return page_body(
             text_label("Aussehen", "page-title"),
             preview,
@@ -538,6 +881,28 @@ class SettingsWindow(Gtk.ApplicationWindow):
             card(
                 card_row("Aktuelles Bild", wallpaper, None),
                 card_row("Wallpaper", "Bild wählen, zufällig ziehen oder merken", buttons),
+            ),
+            group("Theme"),
+            card(
+                palette_panel,
+                mode_row,
+                self.palette_card_row(
+                    "Stil für dieses Wallpaper",
+                    "Klicke eine Palette an – die Material-You-Variante gilt nur für das aktuelle Bild",
+                    THEME_VARIANTS,
+                    pin or "auto",
+                    pick_wall_variant,
+                    enabled=bool(wallpaper and wallpaper != "unbekannt" and current_path and os.path.exists(current_path)),
+                    current_path=current_path,
+                    mode=theme.get("mode", "auto"),
+                ),
+                chip_row(
+                    "Globaler Stil",
+                    "Fallback für alle Wallpaper ohne eigenen Stil",
+                    THEME_VARIANTS,
+                    theme.get("variant", "auto"),
+                    pick_global_variant,
+                ),
             ),
             group("Wallhaven"),
             card(

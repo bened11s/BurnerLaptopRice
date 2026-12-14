@@ -50,7 +50,7 @@ Hyprland 0.57+**.
 ```
 
 Kopiert nach `~/.local/share/burner-rice`, legt die Befehle `rice-switch`,
-`rice-wall`, `rice-power`, `rice-kill`, `rice-waybar`, `rice-settings`,
+`rice-wall`, `rice-theme`, `rice-power`, `rice-kill`, `rice-waybar`, `rice-settings`,
 `rice-appearance`, `rice-bar`,
 `rice-bluetooth` und `rice-wifi` in `~/.local/bin` ab.
 **Es wird nichts in `~/.config` überschrieben.**
@@ -110,6 +110,29 @@ Rice; für GTK wird `~/.config/gtk-3.0/burner-colors.css` (und GTK 4) geschriebe
 und per Import-Zeile eingebunden – `rice-switch main` entfernt beides wieder.
 Wallpaper-Quellen: `wallpapers/`, `~/Pictures/wallpapers`,
 `~/Pictures/Wallpapers/Wallhaven`.
+
+### Themes (Wallpaper-gebunden)
+
+Das Farbschema folgt dem Wallpaper wie in der Hyprland-Rice: `rice-theme`
+steuert Modus (Auto/Hell/Dunkel) und Material-You-Stil und erzeugt die Palette
+mit matugen neu. Im Einstellungsfenster unter *Aussehen* und im rofi-Menü unter
+*Theme* gibt es Swatches, Stil-Chips und einen Zufalls-Button.
+
+```bash
+rice-theme status                    # aktueller Modus, Stil, Pin und aufgelöster Wert
+rice-theme set-mode auto|dark|light  # Hell/Dunkel automatisch oder fest
+rice-theme set-variant <stil>        # globaler Stil, z. B. vibrant
+rice-theme set-wall-variant <stil> [bild]  # nur für dieses Wallpaper (auto löscht)
+rice-theme random                    # zufälliger Stil + Modus
+rice-theme preview <bild> [stil] [modus]   # Vorschau-Palette als JSON
+```
+
+Stile: `auto`, `tonalspot`, `vibrant`, `expressive`, `fidelity`, `fruitsalad`,
+`monochrome`, `neutral`, `rainbow`, `content`. `auto` überlässt Modus und Stil
+matugens Smart-Modus (`scheme-smart`); ein Pin pro Wallpaper steht in
+`~/.local/state/burner-rice/variants.json` und gewinnt über den globalen Stil.
+Auch die Wallhaven-Suche zeigt unten eine Live-Palette und die Stil-Chips für
+den ausgewählten Treffer.
 
 Das Standard-Wallpaper (`wallpapers/default.jpg`) ist das aus dem Video.
 
@@ -188,7 +211,7 @@ rofi/mako/hyprlock das Gegenstück.
 | `SUPER + SHIFT + C` | Farbpipette |
 | `SUPER + SHIFT + W` | zufälliges Wallpaper |
 | `SUPER + ALT + W` | Wallhaven-Suche (`rice-wallhaven`): Vorschau, Doppelklick/Enter lädt + setzt, Rechtsklick/Shift+Enter lädt nur, Esc schließt |
-| `CTRL + SUPER + SHIFT + T` | Farben neu aus dem Wallpaper |
+| `CTRL + SUPER + SHIFT + T` | zufälliges Farbschema (`rice-theme random`) |
 | `CTRL + ALT + R` | Aufnahme an/aus |
 | `SUPER + ALT + R` | Aufnahme mit Ton |
 | `SUPER + SHIFT + ALT + R` | Aufnahme eines Bereichs mit Ton |
@@ -216,12 +239,12 @@ config/
   fastfetch/   config.jsonc – Arch-Logo + Systeminfos (aus matugen)
   mako/        config (Farben kommen aus colors.conf)
   matugen/     config + Templates für alle Farbdateien
-scripts/       rice-switch, rice-wall, rice-wallhaven(+wallhaven.py), rice-settings(-gui), rice-appearance, rice-bar,
+scripts/       rice-switch, rice-wall, rice-theme, rice-wallhaven(+wallhaven.py), rice-settings(-gui), rice-appearance, rice-bar,
                rice-power, rice-kill, rice-doctor, rice-smoke, rice-update,
                rice-backup, rice-power-profile,
                rice-waybar, rice-bluetooth, rice-wifi, rice-toggle, rice-record,
                rice-emoji, rice-keybinds, rice-monitors, rice-monitor-guard,
-               rice-display-auto, rice-lockguard, rice-unlock, rice-wallhaven
+               rice-display-auto, rice-lockguard, rice-unlock
 wallpapers/    default.jpg
 VERSION        Version der Rice (auch im Fenstertitel und im Selbsttest)
 CHANGELOG.md   Änderungen je Version

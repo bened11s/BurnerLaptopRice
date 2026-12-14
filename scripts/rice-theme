@@ -1,0 +1,337 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  rice-theme – Farbschema (Material You) aus dem Wallpaper steuern
+#
+#    rice-theme                              Status als JSON
+#    rice-theme status                       dito
+#    rice-theme resolve [bild]               wirksamen Stil als JSON
+#    rice-theme preview <bild> [stil] [modus] Vorschau-Palette als JSON
+#    rice-theme set-mode auto|dark|light     Hell/Dunkel/Auto
+#    rice-theme set-variant auto|<stil>      globaler Stil
+#    rice-theme set-wall-variant auto|<stil> [bild]
+#                                            Stil pro Wallpaper (Pin)
+#    rice-theme random                       zufaelliger Stil + Modus
+#    rice-theme list                         verfuegbare Stile
+#
+#  Stile: tonalspot, vibrant, expressive, fidelity, fruitsalad, monochrome,
+#         neutral, rainbow, content, auto (matugen waehlt aus dem Bild)
+#  Modus: auto (smart), dark, light
+#
+#  Dateien in ~/.local/state/burner-rice:
+#    theme.json          { "mode": "...", "variant": "..." } (global)
+#    variants.json       { "/abs/bild.jpg": "vibrant" } (pro Wallpaper)
+#    theme-current.json  zuletzt von rice-wall aufgeloester Stil
+# ===========================================================================
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+STATE="$HOME/.local/state/burner-rice"
+CURRENT="$STATE/current_wallpaper"
+THEME_FILE="$STATE/theme.json"
+VARIANTS_FILE="$STATE/variants.json"
+CURRENT_FILE="$STATE/theme-current.json"
+PREFER="${MATUGEN_PREFER:-lightness}"
+
+VARIANTS=(tonalspot vibrant expressive fidelity fruitsalad monochrome neutral rainbow content)
+
+mkdir -p "$STATE"
+
+ensure_state() {
+	if ! jq -e 'type == "object"' "$THEME_FILE" >/dev/null 2>&1; then
+		printf '{"mode":"auto","variant":"auto"}\n' >"$THEME_FILE"
+	fi
+	if ! jq -e 'type == "object"' "$VARIANTS_FILE" >/dev/null 2>&1; then
+		printf '{}\n' >"$VARIANTS_FILE"
+	fi
+}
+
+normalize_variant() {
+	local v="${1,,}"
+	v="${v#scheme-}"
+	case "$v" in
+	"" | auto | smart) echo auto ;;
+	tonal-spot | tonalspot | tonal_spot) echo tonalspot ;;
+	fruit-salad | fruitsalad | fruit_salad) echo fruitsalad ;;
+	vibrant | expressive | fidelity | monochrome | neutral | rainbow | content) echo "$v" ;;
+	*) return 1 ;;
+	esac
+}
+
+normalize_mode() {
+	case "${1,,}" in
+	auto | smart) echo auto ;;
+	dark | dunkel) echo dark ;;
+	light | hell) echo light ;;
+	*) return 1 ;;
+	esac
+}
+
+matugen_type() {
+	case "$1" in
+	auto) echo scheme-smart ;;
+	tonalspot) echo scheme-tonal-spot ;;
+	fruitsalad) echo scheme-fruit-salad ;;
+	*) echo "scheme-$1" ;;
+	esac
+}
+
+matugen_mode() {
+	case "$1" in
+	auto) echo smart ;;
+	*) echo "$1" ;;
+	esac
+}
+
+strip_ansi() {
+	sed -r 's/\x1B\[[0-9;]*[mK]//g'
+}
+
+theme_mode() {
+	local m
+	m=$(jq -r '.mode // "auto"' "$THEME_FILE" 2>/dev/null || echo auto)
+	normalize_mode "$m" 2>/dev/null || echo auto
+}
+
+theme_variant() {
+	local v
+	v=$(jq -r '.variant // "auto"' "$THEME_FILE" 2>/dev/null || echo auto)
+	normalize_variant "$v" 2>/dev/null || echo auto
+}
+
+write_theme() {
+	local mode="$1" variant="$2" tmp
+	tmp=$(mktemp "$STATE/.theme.XXXXXX") || return 1
+	printf '{"mode":"%s","variant":"%s"}\n' "$mode" "$variant" >"$tmp"
+	mv -f "$tmp" "$THEME_FILE"
+}
+
+current_image() {
+	readlink -f "$CURRENT" 2>/dev/null || true
+}
+
+abs_image() {
+	local img="${1:-}"
+	[ -n "$img" ] || return 1
+	if [ -e "$img" ]; then readlink -f "$img"; else printf '%s\n' "$img"; fi
+}
+
+pinned_variant() {
+	local img="$1"
+	[ -n "$img" ] || return 0
+	jq -r --arg p "$img" '.[$p] // empty' "$VARIANTS_FILE" 2>/dev/null || true
+}
+
+# Wirksamer Stil fuer ein Bild: Pin > globaler Stil, Modus bleibt global.
+resolve_json() {
+	local img="${1:-}"
+	local mode variant pin="" mt mm
+	if [ -n "$img" ]; then img=$(abs_image "$img"); else img=$(current_image); fi
+	mode=$(theme_mode)
+	variant=$(theme_variant)
+	pin=$(pinned_variant "$img")
+	[ -n "$pin" ] && variant="$pin"
+	mt=$(matugen_type "$variant")
+	mm=$(matugen_mode "$mode")
+	jq -n --arg wallpaper "$img" --arg mode "$mode" --arg variant "$variant" \
+		--arg pinned "$pin" --arg mt "$mt" --arg mm "$mm" \
+		'{wallpaper:$wallpaper, mode:$mode, variant:$variant,
+		  pinned:(if $pinned == "" then null else $pinned end),
+		  matugen_type:$mt, matugen_mode:$mm}'
+}
+
+status_json() {
+	local r
+	r=$(resolve_json "")
+	if jq -e 'type == "object"' "$CURRENT_FILE" >/dev/null 2>&1; then
+		jq -n --argjson r "$r" --slurpfile c "$CURRENT_FILE" '
+			($c[0] // {}) as $cur |
+			$r + {
+				resolved_mode: (if (($cur.wallpaper // "") == $r.wallpaper and $r.wallpaper != "") then ($cur.resolved_mode // null) else null end),
+				resolved_variant: (if (($cur.wallpaper // "") == $r.wallpaper and $r.wallpaper != "") then ($cur.resolved_variant // null) else null end)
+			}'
+	else
+		printf '%s\n' "$r" | jq '. + {resolved_mode:null, resolved_variant:null}'
+	fi
+}
+
+apply_colors() {
+	local cur
+	cur=$(current_image)
+	if [ -n "$cur" ] && [ -f "$cur" ]; then
+		"$RICE_DIR/scripts/rice-wall" --recolor >/dev/null 2>&1 || true
+	fi
+}
+
+parse_scheme_line() {
+	# Ausgabe: "<mode> <variant>" aus matugens Log ("Scheme: mode=dark, variant=SchemeMonochrome")
+	local log="$1" line mode variant
+	line=$(strip_ansi <"$log" | grep -m1 'Scheme:' || true)
+	mode=$(printf '%s' "$line" | sed -n 's/.*mode=\([a-zA-Z]*\).*/\1/p')
+	variant=$(printf '%s' "$line" | sed -n 's/.*variant=Scheme\([A-Za-z]*\).*/\1/p' | tr '[:upper:]' '[:lower:]')
+	variant=${variant//-/}
+	printf '%s %s\n' "$mode" "$variant"
+}
+
+cmd_set_mode() {
+	local mode variant
+	mode=$(normalize_mode "${1:-}") || {
+		echo "rice-theme: Modus muss auto, dark oder light sein" >&2
+		exit 2
+	}
+	variant=$(theme_variant)
+	write_theme "$mode" "$variant"
+	apply_colors
+	status_json
+}
+
+cmd_set_variant() {
+	local variant mode
+	variant=$(normalize_variant "${1:-}") || {
+		echo "rice-theme: Stil muss auto oder einer von: ${VARIANTS[*]} sein" >&2
+		exit 2
+	}
+	mode=$(theme_mode)
+	write_theme "$mode" "$variant"
+	apply_colors
+	status_json
+}
+
+cmd_set_wall_variant() {
+	local variant img cur tmp
+	variant=$(normalize_variant "${1:-}") || {
+		echo "rice-theme: Stil muss auto oder einer von: ${VARIANTS[*]} sein" >&2
+		exit 2
+	}
+	img=$(abs_image "${2:-$(current_image)}") || {
+		echo "rice-theme: kein Wallpaper angegeben oder aktiv" >&2
+		exit 1
+	}
+	tmp=$(mktemp "$STATE/.variants.XXXXXX") || exit 1
+	if [ "$variant" = auto ]; then
+		jq --arg p "$img" 'del(.[$p])' "$VARIANTS_FILE" >"$tmp" || {
+			rm -f "$tmp"
+			exit 1
+		}
+	else
+		jq --arg p "$img" --arg v "$variant" '.[$p] = $v' "$VARIANTS_FILE" >"$tmp" || {
+			rm -f "$tmp"
+			exit 1
+		}
+	fi
+	mv -f "$tmp" "$VARIANTS_FILE"
+	cur=$(current_image)
+	if [ -n "$cur" ] && [ "$img" = "$cur" ]; then
+		apply_colors
+	fi
+	resolve_json "$img"
+}
+
+cmd_random() {
+	local variant mode cur tmp i=0
+	while [ "$i" -lt 8 ]; do
+		variant="${VARIANTS[RANDOM % ${#VARIANTS[@]}]}"
+		i=$((i + 1))
+		[ "$variant" != "$(theme_variant)" ] && break
+	done
+	if [ $((RANDOM % 2)) -eq 0 ]; then mode=dark; else mode=light; fi
+	cur=$(current_image)
+	if [ -n "$cur" ] && jq -e --arg p "$cur" 'has($p)' "$VARIANTS_FILE" >/dev/null 2>&1; then
+		tmp=$(mktemp "$STATE/.variants.XXXXXX") || exit 1
+		jq --arg p "$cur" 'del(.[$p])' "$VARIANTS_FILE" >"$tmp" && mv -f "$tmp" "$VARIANTS_FILE"
+	fi
+	write_theme "$mode" "$variant"
+	apply_colors
+	status_json
+}
+
+cmd_preview() {
+	local img variant mode pin mt mm raw tmp err line resolved_mode resolved_variant
+	img=$(abs_image "${1:-}") || {
+		echo "rice-theme: Bild fehlt" >&2
+		exit 1
+	}
+	[ -f "$img" ] || {
+		echo "rice-theme: $img nicht gefunden" >&2
+		exit 1
+	}
+	pin=$(pinned_variant "$img")
+	if [ -n "${2:-}" ]; then
+		variant=$(normalize_variant "$2") || {
+			echo "rice-theme: unbekannter Stil: $2" >&2
+			exit 2
+		}
+	else
+		variant=$(theme_variant)
+		[ -n "$pin" ] && variant="$pin"
+	fi
+	if [ -n "${3:-}" ]; then
+		mode=$(normalize_mode "$3") || {
+			echo "rice-theme: unbekannter Modus: $3" >&2
+			exit 2
+		}
+	else
+		mode=$(theme_mode)
+	fi
+	mt=$(matugen_type "$variant")
+	mm=$(matugen_mode "$mode")
+	tmp=$(mktemp "$STATE/.preview.XXXXXX") || exit 1
+	if ! raw=$(matugen -v image "$img" -t "$mt" -m "$mm" --prefer "$PREFER" --dry-run -j hex 2>"$tmp"); then
+		rm -f "$tmp"
+		echo "rice-theme: matugen konnte aus $img keine Palette bauen" >&2
+		exit 1
+	fi
+	read -r resolved_mode resolved_variant < <(parse_scheme_line "$tmp")
+	rm -f "$tmp"
+	[ -n "${resolved_mode:-}" ] || resolved_mode="$mode"
+	[ -n "${resolved_variant:-}" ] || resolved_variant="$variant"
+	printf '%s' "$raw" | jq --arg wallpaper "$img" --arg variant "$variant" \
+		--arg mode "$mode" --arg rm "$resolved_mode" --arg rv "$resolved_variant" \
+		--arg pinned "$pin" '
+		{
+			wallpaper: $wallpaper,
+			mode: $mode,
+			variant: $variant,
+			pinned: (if $pinned == "" then null else $pinned end),
+			resolved_mode: $rm,
+			resolved_variant: $rv,
+			colours: {
+				background: .colors.background.default.color,
+				surface: .colors.surface.default.color,
+				surface_container: .colors.surface_container.default.color,
+				surface_container_high: .colors.surface_container_high.default.color,
+				primary: .colors.primary.default.color,
+				on_primary: .colors.on_primary.default.color,
+				secondary: .colors.secondary.default.color,
+				tertiary: .colors.tertiary.default.color,
+				on_surface: .colors.on_surface.default.color,
+				on_surface_variant: .colors.on_surface_variant.default.color,
+				source_color: .colors.source_color.default.color
+			}
+		}'
+}
+
+cmd_list() {
+	printf '%s\n' auto "${VARIANTS[@]}"
+}
+
+ensure_state
+
+case "${1:-status}" in
+status) status_json ;;
+resolve) resolve_json "${2:-}" ;;
+list) cmd_list ;;
+preview) shift; cmd_preview "$@" ;;
+set-mode) shift; cmd_set_mode "${1:-}" ;;
+set-variant) shift; cmd_set_variant "${1:-}" ;;
+set-wall-variant) shift; cmd_set_wall_variant "$@" ;;
+random) cmd_random ;;
+*)
+	cat >&2 <<EOF
+usage: rice-theme [status|resolve [bild]|preview <bild> [stil] [modus]|
+                   set-mode auto|dark|light|
+                   set-variant auto|${VARIANTS[*]// /|}|
+                   set-wall-variant auto|<stil> [bild]|random|list]
+EOF
+	exit 2
+	;;
+esac

@@ -199,6 +199,23 @@ flowboxchild.wh-tile.selected {{
 .wh-title {{ font-size: 1.08em; font-weight: 600; }}
 .wh-error {{ color: {c['error']}; }}
 .wh-preview-image {{ border-radius: 10px; }}
+.wh-theme-preview {{
+    background-color: {c['surface_container']};
+    border: 1px solid alpha({c['outline_variant']}, 0.7);
+    border-radius: 12px;
+    padding: 10px;
+}}
+.wh-swatch {{
+    min-width: 26px;
+    min-height: 26px;
+    border-radius: 999px;
+    border: 2px solid alpha({c['on_surface']}, 0.22);
+}}
+.wh-chip {{
+    padding: 3px 7px;
+    font-size: 0.8em;
+}}
+.wh-theme-style {{ color: {c['on_surface_variant']}; font-size: 0.84em; }}
 popover > contents {{
     background-color: {c['surface_container']};
     border: 1px solid {c['outline_variant']};
@@ -267,6 +284,14 @@ class WallhavenWindow(Gtk.ApplicationWindow):
         self.download_id = ""
         self.download_gen = 0
 
+        # Theme-Vorschau (Wallpaper-Stil + Live-Palette)
+        self.theme_timer = 0
+        self.theme_gen = 0
+        self.theme_schedule_key = ""
+        self.theme_pin_cache: dict[str, str] = {}
+        self.theme_swatches: list[tuple[str, object]] = []
+        self.theme_style_buttons: dict[str, Gtk.Button] = {}
+
         self.closed = False
         self.applied = False
 
@@ -286,11 +311,13 @@ class WallhavenWindow(Gtk.ApplicationWindow):
         )
         self.css_provider = provider
 
-    def pill(self, label: str, cb, accent: bool = False) -> Gtk.Button:
+    def pill(self, label: str, cb, accent: bool = False, css: str = "") -> Gtk.Button:
         button = Gtk.Button(label=label)
         button.add_css_class("pill")
         if accent:
             button.add_css_class("accent")
+        for name in css.split():
+            button.add_css_class(name)
         button.connect("clicked", lambda *_: cb())
         return button
 
@@ -424,7 +451,7 @@ class WallhavenWindow(Gtk.ApplicationWindow):
         # ScrolledWindow gemessen, damit es die Breite nicht aufzieht.
         # Feste Breite der Vorschauleiste (sonst zieht das grosse Bild sie auf).
         panel_wrap = Gtk.ScrolledWindow()
-        panel_wrap.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
+        panel_wrap.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         panel_wrap.set_propagate_natural_width(False)
         panel_wrap.set_size_request(380, -1)
         panel_wrap.set_vexpand(True)
@@ -436,7 +463,7 @@ class WallhavenWindow(Gtk.ApplicationWindow):
         panel.append(panel_title)
 
         self.preview_stack = Gtk.Stack()
-        self.preview_stack.set_size_request(-1, 200)
+        self.preview_stack.set_size_request(-1, 180)
         self.preview_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
 
         prev_empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -469,7 +496,8 @@ class WallhavenWindow(Gtk.ApplicationWindow):
         preview_scroll = Gtk.ScrolledWindow()
         preview_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
         preview_scroll.set_propagate_natural_width(False)
-        preview_scroll.set_vexpand(True)
+        preview_scroll.set_propagate_natural_height(False)
+        preview_scroll.set_vexpand(False)
         preview_scroll.set_child(self.preview_stack)
         panel.append(preview_scroll)
 
@@ -490,6 +518,73 @@ class WallhavenWindow(Gtk.ApplicationWindow):
         self.preview_state = Gtk.Label(label="", xalign=0)
         self.preview_state.add_css_class("wh-count")
         panel.append(self.preview_state)
+
+        # --- Theme: Live-Palette + Stil pro Wallpaper -------------------- #
+        theme_title = Gtk.Label(label="Theme", xalign=0)
+        theme_title.add_css_class("group-title")
+        panel.append(theme_title)
+
+        theme_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        theme_card.add_css_class("wh-theme-preview")
+        swatch_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        for swatch_key, swatch_tip in [
+            ("background", "Hintergrund"),
+            ("surface_container_high", "Oberfläche"),
+            ("primary", "Primärfarbe"),
+            ("secondary", "Sekundärfarbe"),
+            ("tertiary", "Akzentfarbe"),
+        ]:
+            swatch = Gtk.Box()
+            swatch.add_css_class("wh-swatch")
+            swatch.set_size_request(26, 26)
+            swatch.set_valign(Gtk.Align.CENTER)
+            swatch.set_tooltip_text(swatch_tip)
+            provider = Gtk.CssProvider()
+            Gtk.StyleContext.add_provider(
+                swatch.get_style_context(),
+                provider,
+                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+            )
+            self.theme_swatches.append((swatch_key, provider))
+            swatch_row.append(swatch)
+        theme_card.append(swatch_row)
+
+        self.theme_status = Gtk.Label(label="Aktuelles Desktop-Theme", xalign=0)
+        self.theme_status.add_css_class("wh-count")
+        self.theme_status.set_wrap(True)
+        self.theme_status.set_max_width_chars(34)
+        theme_card.append(self.theme_status)
+        panel.append(theme_card)
+
+        style_label = Gtk.Label(label="Stil für dieses Wallpaper", xalign=0)
+        style_label.add_css_class("wh-theme-style")
+        panel.append(style_label)
+
+        self.theme_style_grid = Gtk.Grid(column_spacing=6, row_spacing=6)
+        style_short = {
+            "auto": "Auto",
+            "tonalspot": "Tonal",
+            "vibrant": "Vibrant",
+            "expressive": "Expressiv",
+            "fidelity": "Fidelity",
+            "fruitsalad": "Fruit",
+            "monochrome": "Mono",
+            "neutral": "Neutral",
+            "rainbow": "Regenbo.",
+            "content": "Content",
+        }
+        for index, (value, label) in enumerate(ui.THEME_VARIANTS):
+            button = self.pill(
+                style_short.get(value, label),
+                lambda v=value: self.on_theme_style(v),
+                css="chip wh-chip",
+            )
+            button.set_tooltip_text(label if value != "auto" else "Auto – globaler Stil bzw. smart aus dem Bild")
+            button.set_hexpand(True)
+            self.theme_style_buttons[value] = button
+            self.theme_style_grid.attach(button, index % 4, index // 4, 1, 1)
+        self.theme_style_grid.set_sensitive(False)
+        panel.append(self.theme_style_grid)
 
         buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         buttons.set_margin_top(4)
@@ -1263,6 +1358,166 @@ class WallhavenWindow(Gtk.ApplicationWindow):
         except OSError:
             pass
 
+    # ------------------------------------------------------------------ #
+    # Theme-Vorschau / Stil pro Wallpaper
+    # ------------------------------------------------------------------ #
+    def _theme_global_variant(self) -> str:
+        theme = ui.load_json("theme.json", {"mode": "auto", "variant": "auto"})
+        variant = theme.get("variant", "auto")
+        return variant if isinstance(variant, str) else "auto"
+
+    def _theme_mode(self) -> str:
+        theme = ui.load_json("theme.json", {"mode": "auto", "variant": "auto"})
+        mode = theme.get("mode", "auto")
+        return mode if isinstance(mode, str) else "auto"
+
+    def _theme_target(self, item: dict) -> str:
+        if item.get("local"):
+            return os.path.realpath(item["local"])
+        base = os.getenv("CINDER_WALLPAPERS_DIR", os.path.join(ui.HOME, "Pictures", "Wallpapers"))
+        return os.path.realpath(os.path.join(base, "Wallhaven", f"wallhaven-{item['id']}.jpg"))
+
+    def _theme_pinned(self, item: dict) -> str:
+        target = self._theme_target(item)
+        if target in self.theme_pin_cache:
+            return self.theme_pin_cache[target]
+        variants = ui.load_json("variants.json", {})
+        value = variants.get(target)
+        return value if isinstance(value, str) and value else ""
+
+    def _theme_preview_image(self, item: dict) -> str:
+        for key in ("local", "hq", "thumb"):
+            path = item.get(key) or ""
+            if path and os.path.exists(path):
+                return path
+        return ""
+
+    def _apply_theme_swatches(self, palette: dict):
+        for key, provider in self.theme_swatches:
+            color = palette.get(key) or palette.get("primary") or ui.FALLBACK["primary"]
+            try:
+                provider.load_from_data(f"* {{ background-color: {color}; }}".encode())
+            except GLib.Error:
+                pass
+
+    def _set_theme_buttons(self, active: str):
+        for value, button in self.theme_style_buttons.items():
+            if value == active:
+                button.add_css_class("active")
+            else:
+                button.remove_css_class("active")
+
+    def _theme_label(self, resolved_variant: str, resolved_mode: str, pinned: str) -> str:
+        variant = ui.VARIANT_LABELS.get(resolved_variant, resolved_variant)
+        mode = ui.MODE_LABELS.get(resolved_mode, resolved_mode)
+        text = f"{variant} · {mode}"
+        if pinned:
+            text += " · nur dieses Wallpaper"
+        elif self._theme_global_variant() == "auto" and resolved_variant != "auto":
+            text += " · automatisch"
+        return text
+
+    def cancel_theme_preview(self):
+        if self.theme_timer:
+            GLib.source_remove(self.theme_timer)
+            self.theme_timer = 0
+        self.theme_gen += 1
+        self.theme_schedule_key = ""
+
+    def on_theme_style(self, value: str):
+        item = self.selected_item()
+        if item is None:
+            return
+        target = self._theme_target(item)
+        self.theme_pin_cache[target] = "" if value == "auto" else value
+        cmd = f"{ui.shq(ui.script('rice-theme'))} set-wall-variant {value} {ui.shq(target)}"
+        ui.run(cmd)
+        label = ui.VARIANT_LABELS.get(value, value)
+        self.toast("Stil für dieses Wallpaper: " + ("Auto" if value == "auto" else label))
+        self._sync_theme_for_item(item, force=True)
+
+    def _sync_theme_for_item(self, item: dict | None, force: bool = False):
+        if self.closed:
+            return
+        if item is None:
+            self.cancel_theme_preview()
+            self.theme_style_grid.set_sensitive(False)
+            self._set_theme_buttons("")
+            self._apply_theme_swatches(ui.colors())
+            self.theme_status.set_text("Aktuelles Desktop-Theme")
+            return
+
+        self.theme_style_grid.set_sensitive(True)
+        pinned = self._theme_pinned(item)
+        self._set_theme_buttons(pinned or "auto")
+
+        image = self._theme_preview_image(item)
+        if not image:
+            self.theme_schedule_key = ""
+            self.theme_status.set_text("Palette wird berechnet…")
+            return
+        variant = pinned or self._theme_global_variant()
+        mode = self._theme_mode()
+        key = f"{image}|{variant}|{mode}"
+        if not force and key == self.theme_schedule_key:
+            return
+        self.theme_schedule_key = key
+        if self.theme_timer:
+            GLib.source_remove(self.theme_timer)
+        self.theme_gen += 1
+        gen = self.theme_gen
+        self.theme_status.set_text("Palette wird berechnet…")
+        self.theme_timer = GLib.timeout_add(100, self._theme_preview_tick, gen)
+
+    def _theme_preview_tick(self, gen: int):
+        self.theme_timer = 0
+        if self.closed or gen != self.theme_gen:
+            return False
+        item = self.selected_item()
+        if item is None:
+            return False
+        image = self._theme_preview_image(item)
+        if not image:
+            return False
+        pinned = self._theme_pinned(item)
+        variant = pinned or self._theme_global_variant()
+        mode = self._theme_mode()
+        cmd = [ui.script("rice-theme"), "preview", image, variant, mode]
+
+        def worker():
+            data = None
+            try:
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=6)
+                if res.returncode == 0 and res.stdout.strip():
+                    data = json.loads(res.stdout)
+            except (OSError, subprocess.SubprocessError, ValueError):
+                data = None
+            GLib.idle_add(lambda: self._theme_preview_done(gen, data))
+
+        threading.Thread(target=worker, daemon=True).start()
+        return False
+
+    def _theme_preview_done(self, gen: int, data):
+        if self.closed or gen != self.theme_gen:
+            return False
+        item = self.selected_item()
+        if item is None:
+            return False
+        if not data:
+            self.theme_status.set_text("Palette nicht verfügbar")
+            return False
+        colours = data.get("colours") or {}
+        self._apply_theme_swatches(colours)
+        pinned = self._theme_pinned(item)
+        self.theme_status.set_text(
+            self._theme_label(
+                str(data.get("resolved_variant") or "auto"),
+                str(data.get("resolved_mode") or "auto"),
+                pinned,
+            )
+        )
+        return False
+
     def _update_preview_panel(self):
         item = self.selected_item()
         sensitive = item is not None
@@ -1278,6 +1533,7 @@ class WallhavenWindow(Gtk.ApplicationWindow):
             self.preview_meta.set_text("")
             self.preview_id.set_text("")
             self.preview_state.set_text("")
+            self._sync_theme_for_item(None)
             return
 
         path = item.get("local") or item.get("hq") or item.get("thumb") or ""
@@ -1315,6 +1571,7 @@ class WallhavenWindow(Gtk.ApplicationWindow):
         else:
             state = ""
         self.preview_state.set_text(state)
+        self._sync_theme_for_item(item)
 
     # ------------------------------------------------------------------ #
     # Herunterladen / Anwenden
@@ -1553,6 +1810,7 @@ class WallhavenWindow(Gtk.ApplicationWindow):
         self.search_gen += 1
         self.cancel_fetch(force=True)
         self.cancel_preview_timers()
+        self.cancel_theme_preview()
         self.download_gen += 1
         if self.download_proc is not None and self.download_proc.poll() is None:
             try:

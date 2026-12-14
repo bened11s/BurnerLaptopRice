@@ -7,8 +7,8 @@
         "type": "builtin",
         "source": "arch",
         "color": {
-            "1": "#adc6ff",
-            "2": "#bfc6dc"
+            "1": "#93cdf6",
+            "2": "#b7c9d8"
         },
         "padding": {
             "left": 2,
@@ -19,20 +19,20 @@
         "separator": "  ",
         "key": { "width": 14 },
         "color": {
-            "keys": "#adc6ff",
-            "output": "#e2e2e9"
+            "keys": "#93cdf6",
+            "output": "#dfe3e7"
         }
     },
     "modules": [
         {
             "type": "title",
             "format": "{user-name}@{host-name}",
-            "outputColor": "#adc6ff"
+            "outputColor": "#93cdf6"
         },
         {
             "type": "separator",
             "string": "────────────────────────────",
-            "outputColor": "#8e9099"
+            "outputColor": "#8b9198"
         },
         { "type": "os", "key": "OS" },
         { "type": "kernel", "key": "Kernel" },

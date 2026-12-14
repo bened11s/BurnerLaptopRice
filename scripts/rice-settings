@@ -69,6 +69,47 @@ state_monitor() {
 	[ -n "$line" ] && echo "$line" || echo "keins"
 }
 
+state_theme_variant_label() {
+	case "${1:-auto}" in
+	auto) echo "Auto" ;;
+	tonalspot) echo "Tonal Spot" ;;
+	vibrant) echo "Vibrant" ;;
+	expressive) echo "Expressive" ;;
+	fidelity) echo "Fidelity" ;;
+	fruitsalad) echo "Fruit Salad" ;;
+	monochrome) echo "Monochrom" ;;
+	neutral) echo "Neutral" ;;
+	rainbow) echo "Regenbogen" ;;
+	content) echo "Content" ;;
+	*) echo "$1" ;;
+	esac
+}
+
+state_theme_mode() {
+	local v
+	v=$(jq -r '.mode // "auto"' "$STATE/theme.json" 2>/dev/null) || v="auto"
+	case "$v" in
+	auto) echo "Auto" ;;
+	dark) echo "Dunkel" ;;
+	light) echo "Hell" ;;
+	*) echo "$v" ;;
+	esac
+}
+
+state_theme_variant() {
+	local v
+	v=$(jq -r '.variant // "auto"' "$STATE/theme.json" 2>/dev/null) || v="auto"
+	state_theme_variant_label "$v"
+}
+
+state_theme_wall_pin() {
+	local cur pin
+	cur=$(readlink -f "$STATE/current_wallpaper" 2>/dev/null) || cur=""
+	if [ -z "$cur" ]; then echo "Auto"; return; fi
+	pin=$(jq -r --arg p "$cur" '.[$p] // "auto"' "$STATE/variants.json" 2>/dev/null) || pin="auto"
+	state_theme_variant_label "$pin"
+}
+
 # --- Aktionen ---------------------------------------------------------------
 run_action() {
 	case "$1" in
@@ -76,7 +117,17 @@ run_action() {
 		wallpaper-random) "$SCRIPTS/rice-wall" --random ;;
 		wallpaper-fav)    "$SCRIPTS/rice-wall" --favorite ;;
 		wallhaven-open)   setsid "$SCRIPTS/rice-wallhaven" >/dev/null 2>&1 & ;;
-		colors-regen)     "$SCRIPTS/rice-wall" --restore && notify "Farben neu erzeugt" ;;
+		colors-regen)     "$SCRIPTS/rice-wall" --recolor && notify "Farben neu erzeugt" ;;
+		theme-mode-*)     "$SCRIPTS/rice-theme" set-mode "${1#theme-mode-}" >/dev/null ;;
+		theme-variant-*)  "$SCRIPTS/rice-theme" set-variant "${1#theme-variant-}" >/dev/null ;;
+		theme-wall-*)     "$SCRIPTS/rice-theme" set-wall-variant "${1#theme-wall-}" >/dev/null ;;
+		theme-random)     "$SCRIPTS/rice-theme" random >/dev/null && notify "Zufälliges Farbschema aktiv" ;;
+		theme-reset)
+			"$SCRIPTS/rice-theme" set-mode auto >/dev/null
+			"$SCRIPTS/rice-theme" set-variant auto >/dev/null
+			"$SCRIPTS/rice-theme" set-wall-variant auto >/dev/null
+			notify "Theme auf Auto zurückgesetzt"
+			;;
 		gtk-on)           "$SCRIPTS/rice-wall" --restore && notify "GTK-Farben an" ;;
 		gtk-off)          "$SCRIPTS/rice-wall" --gtk-off && notify "GTK-Farben aus" ;;
 		bar-restart)      "$SCRIPTS/rice-waybar" restart && notify "Leiste neu gestartet" ;;
@@ -154,6 +205,7 @@ run_action() {
 page_main() {
 	cat <<EOF
 󰸉  Wallpaper: $(state_wall)|menu:wallpaper
+󰏘  Theme: $(state_theme_variant) · $(state_theme_mode)|menu:theme
 󰍹  Monitore: $(state_monitor)|menu:monitors
 󰂚  Benachrichtigungen: Stumm $(state_dnd)|menu:notify
 󰏘  Darstellung: r$(state_appr_radius) / $(state_appr_alpha)|menu:appearance
@@ -173,6 +225,59 @@ page_appearance() {
 󰹑  GTK-Farben: $(state_gtk)|menu:gtk
 󰒲  Darstellung zurücksetzen|appr-reset
 󰁍  Zurück|back
+EOF
+}
+
+page_theme() {
+	cat <<EOF
+󰃠  Modus: $(state_theme_mode)|menu:theme-mode
+󰏘  Stil (global): $(state_theme_variant)|menu:theme-variant
+󰸉  Stil für dieses Wallpaper: $(state_theme_wall_pin)|menu:theme-wall
+󰒆  Zufälliges Farbschema|theme-random
+󰏘  Farben aus Wallpaper neu erzeugen|colors-regen
+󰒲  Theme zurücksetzen (alles Auto)|theme-reset
+󰁍  Zurück|back
+EOF
+}
+
+page_theme_mode() {
+	cat <<EOF
+󰃠  Auto (folgt dem Wallpaper)|theme-mode-auto
+󰃠  Dunkel|theme-mode-dark
+󰃠  Hell|theme-mode-light
+󰁍  Zurück|menu:theme
+EOF
+}
+
+page_theme_variant() {
+	cat <<EOF
+󰒆  Auto (smart aus dem Bild)|theme-variant-auto
+󰏘  Tonal Spot|theme-variant-tonalspot
+󰏘  Vibrant|theme-variant-vibrant
+󰏘  Expressive|theme-variant-expressive
+󰏘  Fidelity|theme-variant-fidelity
+󰏘  Fruit Salad|theme-variant-fruitsalad
+󰏘  Monochrom|theme-variant-monochrome
+󰏘  Neutral|theme-variant-neutral
+󰏘  Regenbogen|theme-variant-rainbow
+󰏘  Content|theme-variant-content
+󰁍  Zurück|menu:theme
+EOF
+}
+
+page_theme_wall() {
+	cat <<EOF
+󰒆  Auto (globaler Stil)|theme-wall-auto
+󰏘  Tonal Spot|theme-wall-tonalspot
+󰏘  Vibrant|theme-wall-vibrant
+󰏘  Expressive|theme-wall-expressive
+󰏘  Fidelity|theme-wall-fidelity
+󰏘  Fruit Salad|theme-wall-fruitsalad
+󰏘  Monochrom|theme-wall-monochrome
+󰏘  Neutral|theme-wall-neutral
+󰏘  Regenbogen|theme-wall-rainbow
+󰏘  Content|theme-wall-content
+󰁍  Zurück|menu:theme
 EOF
 }
 
@@ -231,6 +336,7 @@ page_wallpaper() {
 󰋩  Wallhaven durchsuchen|wallhaven-open
 󰏬  Wallpaper zufällig|wallpaper-random
 󰓎  Aktuelles als Favorit merken|wallpaper-fav
+󰏘  Theme & Farbstil|menu:theme
 󰏘  Farben aus Wallpaper neu erzeugen|colors-regen
 󰹑  GTK-Farben: $(state_gtk)|menu:gtk
 󰁍  Zurück|back
@@ -301,6 +407,10 @@ render() {
 	case "$1" in
 		main)      page_main ;;
 		wallpaper) page_wallpaper ;;
+		theme)     page_theme ;;
+		theme-mode) page_theme_mode ;;
+		theme-variant) page_theme_variant ;;
+		theme-wall) page_theme_wall ;;
 		gtk)       page_gtk ;;
 		monitors)  page_monitors ;;
 		notify)    page_notify ;;

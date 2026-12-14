@@ -6,6 +6,7 @@
 #    rice-wall <bild>          bestimmtes Bild setzen
 #    rice-wall --random        zufaelliges Bild
 #    rice-wall --restore       letztes Bild wieder setzen (ohne Auswahl)
+#    rice-wall --recolor       nur Farben fuer das aktuelle Bild neu erzeugen
 #    rice-wall --wallhaven [q] zufaelliges Wallhaven-Bild (SFW) laden und setzen
 #    rice-wall --favorite      aktuelles Bild als Favorit merken (erscheint oben)
 #    rice-wall --gtk-off       GTK-Farbimport entfernen (macht rice-switch main)
@@ -69,9 +70,36 @@ input_path = '$RICE_DIR/config/matugen/templates/gtk-colors.css'
 output_path = '$HOME/.config/gtk-4.0/burner-colors.css'
 EOF
 
-	if ! matugen image "$img" -c "$cfg" -m dark --prefer "$GEN_PREFER" -q; then
+	local resolved mode variant mt mm log line resolved_mode resolved_variant
+	resolved=$("$RICE_DIR/scripts/rice-theme" resolve "$img" 2>/dev/null) ||
+		resolved='{"mode":"auto","variant":"auto","matugen_type":"scheme-smart","matugen_mode":"smart","pinned":null}'
+	mode=$(printf '%s' "$resolved" | jq -r '.mode // "auto"')
+	variant=$(printf '%s' "$resolved" | jq -r '.variant // "auto"')
+	mt=$(printf '%s' "$resolved" | jq -r '.matugen_type // "scheme-smart"')
+	mm=$(printf '%s' "$resolved" | jq -r '.matugen_mode // "smart"')
+	log="$STATE/.matugen.$$.log"
+
+	if matugen image "$img" -c "$cfg" -t "$mt" -m "$mm" --prefer "$GEN_PREFER" -v >/dev/null 2>"$log"; then
+		# matugen meldet im Log den tatsaechlich aufgeloesten Stil
+		# (bei auto/smart erst zur Laufzeit bekannt).
+		line=$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$log" | grep -m1 'Scheme:' || true)
+		resolved_mode=$(printf '%s' "$line" | sed -n 's/.*mode=\([a-zA-Z]*\).*/\1/p')
+		resolved_variant=$(printf '%s' "$line" | sed -n 's/.*variant=Scheme\([A-Za-z]*\).*/\1/p' |
+			tr '[:upper:]' '[:lower:]' | tr -d '-')
+		[ -n "$resolved_mode" ] || resolved_mode="$mode"
+		[ -n "$resolved_variant" ] || resolved_variant="$variant"
+		jq -n --arg wallpaper "$(readlink -f "$img")" --arg mode "$mode" \
+			--arg variant "$variant" --arg pinned "$(printf '%s' "$resolved" | jq -r '.pinned // ""')" \
+			--arg rm "$resolved_mode" --arg rv "$resolved_variant" \
+			'{wallpaper:$wallpaper, mode:$mode, variant:$variant,
+			  pinned:(if $pinned == "" then null else $pinned end),
+			  resolved_mode:$rm, resolved_variant:$rv}' >"$STATE/theme-current.json.tmp" &&
+			mv -f "$STATE/theme-current.json.tmp" "$STATE/theme-current.json"
+	else
+		rm -f "$STATE/theme-current.json"
 		notify-send -a "rice-wall" "Farben" "matugen konnte aus $img keine Palette bauen" 2>/dev/null || true
 	fi
+	rm -f "$log"
 
 	gtk_on
 }
@@ -103,6 +131,28 @@ gtk_off() {
 	done
 }
 
+reload_clients() {
+	# Anwendungen mit neuer Palette versorgen
+	pkill -SIGUSR2 waybar 2>/dev/null
+	[ -n "$(pidof kitty 2>/dev/null)" ] && kill -SIGUSR1 "$(pidof kitty)" 2>/dev/null
+	# Hyprland: Burner-Config neu anwenden, wenn sie aktiv ist
+	if pgrep -x waybar >/dev/null; then
+		"$RICE_DIR/scripts/rice-switch" --reload >/dev/null 2>&1
+	fi
+}
+
+recolor() {
+	local img
+	img=$(readlink -f "$CURRENT" 2>/dev/null || true)
+	if [ -z "$img" ] || [ ! -f "$img" ]; then
+		echo "rice-wall: kein aktuelles Wallpaper gefunden" >&2
+		exit 1
+	fi
+	gen_colors "$img"
+	reload_clients
+	echo "$img"
+}
+
 apply() {
 	local img="$1"
 	[ -f "$img" ] || {
@@ -120,14 +170,7 @@ apply() {
 	printf '%s\n' "$img" >"$STATE/wallpaper"
 
 	gen_colors "$img"
-
-	# Anwendungen mit neuer Palette versorgen
-	pkill -SIGUSR2 waybar 2>/dev/null
-	[ -n "$(pidof kitty 2>/dev/null)" ] && kill -SIGUSR1 "$(pidof kitty)" 2>/dev/null
-	# Hyprland: Burner-Config neu anwenden, wenn sie aktiv ist
-	if pgrep -x waybar >/dev/null; then
-		"$RICE_DIR/scripts/rice-switch" --reload >/dev/null 2>&1
-	fi
+	reload_clients
 
 	echo "$img"
 }
@@ -224,6 +267,9 @@ case "${1:-}" in
 	else
 		apply "$RICE_DIR/wallpapers/default.jpg" >/dev/null
 	fi
+	;;
+--recolor)
+	recolor
 	;;
 --wallhaven)
 	wallhaven "${2:-}"

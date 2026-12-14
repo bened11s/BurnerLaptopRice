@@ -180,7 +180,7 @@ bind("SUPER + ALT + V", run("cliphist list | " .. PICKER .. " -p 'Löschen' | cl
 bind("SUPER + SHIFT + C", run("hyprpicker -a"))
 bind("SUPER + SHIFT + W", run(RICE .. "/scripts/rice-wall --random"))
 bind("SUPER + ALT + W", run(RICE .. "/scripts/rice-wallhaven"))
-bind("CTRL + SUPER + SHIFT + T", run(RICE .. "/scripts/rice-wall --restore"))
+bind("CTRL + SUPER + SHIFT + T", run(RICE .. "/scripts/rice-theme random"))
 
 -- Rice wechseln ----------------------------------------------------------
 bind("SUPER + SHIFT + R", run(RICE .. "/scripts/rice-switch burner"))
