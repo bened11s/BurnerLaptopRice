@@ -35,6 +35,10 @@ if [ "${1:-}" = "--uninstall" ]; then
 	systemctl --user stop burner-lockguard.service >/dev/null 2>&1 || true
 	systemctl --user stop burner-monitor-guard.service >/dev/null 2>&1 || true
 	[ -x "$DEST/scripts/rice-wall" ] && "$DEST/scripts/rice-wall" --gtk-off >/dev/null 2>&1 || true
+	FISH_CFG="$HOME/.config/fish/config.fish"
+	if [ -f "$FISH_CFG" ]; then
+		sed -i '/^# >>> cinder-fish >>>$/,/^# <<< cinder-fish <<<$/d' "$FISH_CFG"
+	fi
 	pkill -x waybar 2>/dev/null || true
 	pkill -x mako 2>/dev/null || true
 	pkill -x swaync 2>/dev/null || true
@@ -93,6 +97,20 @@ echo "==> Leiste rendern (waybar/config.jsonc)"
 
 echo "==> Darstellung rendern (waybar/style.css)"
 [ -x "$DEST/scripts/rice-appearance" ] && "$DEST/scripts/rice-appearance" render >/dev/null
+
+echo "==> Terminal-Hook in fish eintragen"
+FISH_CFG="$HOME/.config/fish/config.fish"
+if [ -f "$FISH_CFG" ] && ! grep -q 'cinder-fish' "$FISH_CFG"; then
+	cat >>"$FISH_CFG" <<'HOOK'
+
+# >>> cinder-fish >>>
+# Cinder (optional): Flagdatei vorhanden -> Arch-Begruessung im Terminal
+if test -f "$HOME/.local/state/burner-rice/active"; and test -f "$HOME/.local/share/burner-rice/config/fish/cinder.fish"
+    source "$HOME/.local/share/burner-rice/config/fish/cinder.fish"
+end
+# <<< cinder-fish <<<
+HOOK
+fi
 
 echo "==> Wallpaper-Symlink anlegen"
 if [ ! -e "$STATE/current_wallpaper" ]; then

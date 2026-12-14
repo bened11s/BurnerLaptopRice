@@ -23,7 +23,7 @@ Hyprland 0.57+**.
 | **WLAN** | rofi-Menü (`SUPER + ALT + N`): verbinden, trennen, Passwort, versteckte Netze |
 | **Benachrichtigungen** | mako (leichtgewichtig, ~25 MB) |
 | **Lockscreen** | hyprlock mit getrennter Stunden-/Minuten-Uhr (Adwaita Sans 112) |
-| **Terminal** | kitty, Farben aus dem Wallpaper |
+| **Terminal** | kitty, Farben aus dem Wallpaper; Startbanner im Burner-Modus: klassisches Arch-Logo links, Systeminfos rechts (fastfetch), inklusive Linux-Tagen aus dem Daycounter |
 | **Idle** | hypridle unter systemd (`burner-idle`), sperren nach 10 min, DPMS aus nach 15 min |
 | **GTK** | GTK-3/4-Apps bekommen die Wallpaper-Farben (Import wird beim Rückwechsel entfernt) |
 | **Clipboard** | cliphist + rofi (`SUPER + V`), Verlauf bleibt über Rice-Wechsel hinweg |
@@ -210,6 +210,8 @@ config/
   waybar/      config.jsonc, style.css, colors.css
   rofi/        config.rasi, colors.rasi
   kitty/       kitty.conf, colors.conf
+  fish/        cinder.fish – Arch-Begruessung im Burner-Modus (fish_greeting)
+  fastfetch/   config.jsonc – Arch-Logo + Systeminfos (aus matugen)
   mako/        config (Farben kommen aus colors.conf)
   matugen/     config + Templates für alle Farbdateien
 scripts/       rice-switch, rice-wall, rice-settings(-gui), rice-appearance, rice-bar,

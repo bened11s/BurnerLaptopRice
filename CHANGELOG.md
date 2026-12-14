@@ -1,5 +1,15 @@
 # Änderungen
 
+## v1.4.1 – 14.12.2026
+
+- **Klassisches Arch-Terminal**: Im Burner-Modus begrüßt fish mit dem
+  klassischen Arch-Logo links und den Systeminfos rechts (fastfetch, Farben
+  aus dem Wallpaper via matugen). Die **Linux-Tage** aus dem NOX-Daycounter
+  (`NOX_DAYCOUNT_START`, aktuell 215 Tage) stehen mit in der Liste.
+- `install.sh` trägt den fish-Hook guarded ein (nur bei Flagdatei
+  `~/.local/state/burner-rice/active`), `--uninstall` entfernt ihn wieder.
+- `rice-wall` erzeugt zusätzlich `config/fastfetch/config.jsonc`.
+
 ## v1.4.0 – 14.12.2026
 
 - **Name: Cinder** – die Rice heißt jetzt Cinder (Projektordner `~/projects/Cinder`,
