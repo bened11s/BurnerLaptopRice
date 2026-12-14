@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# rice-update — holt Änderungen, installiert sie und lädt die Rice neu.
+#
+#   rice-update            Repo aktualisieren (git pull --ff-only), installieren,
+#                          Config neu laden und Selbsttest laufen lassen
+#   rice-update --check    nur nachsehen, ob es etwas Neues gibt
+#   rice-update --force    auch mit lokalen Änderungen aktualisieren (stash)
+#
+# Das Repo wird nur aktualisiert, wenn es ein Git-Checkout ist
+# (~/projects/BurnerLaptopRice). Die installierte Kopie unter
+# ~/.local/share/burner-rice kennt kein Git – dort hilft nur ein erneutes
+# install.sh aus dem Checkout.
+
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+STATE="$HOME/.local/state/burner-rice"
+DO_CHECK=0
+DO_FORCE=0
+
+for arg in "$@"; do
+	case "$arg" in
+	--check) DO_CHECK=1 ;;
+	--force) DO_FORCE=1 ;;
+	-h | --help)
+		sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+		exit 0
+		;;
+	*)
+		echo "Unbekannte Option: $arg" >&2
+		exit 2
+		;;
+	esac
+done
+
+say() { printf '%s\n' "$*"; }
+die() {
+	printf '%s\n' "$*" >&2
+	exit 1
+}
+
+if [ ! -d "$RICE_DIR/.git" ]; then
+	die "Kein Git-Checkout: $RICE_DIR – Update nur aus dem Projektordner möglich."
+fi
+
+cd "$RICE_DIR" || die "Kann $RICE_DIR nicht betreten."
+
+git fetch --quiet origin 2>/dev/null || die "git fetch fehlgeschlagen (Netzwerk oder Remote?)."
+
+branch=$(git rev-parse --abbrev-ref HEAD)
+if ! upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null); then
+	die "Kein Upstream für $branch gesetzt."
+fi
+
+local_rev=$(git rev-parse HEAD)
+remote_rev=$(git rev-parse "$upstream")
+behind=$(git rev-list --count "HEAD..$upstream")
+ahead=$(git rev-list --count "$upstream..HEAD")
+
+if [ "$behind" -eq 0 ] && [ "$ahead" -eq 0 ]; then
+	say "Alles aktuell ($branch @ ${local_rev:0:7})."
+	exit 0
+fi
+
+say "$branch: $behind neu, $ahead lokal voraus (${local_rev:0:7} → ${remote_rev:0:7})"
+
+if [ "$DO_CHECK" -eq 1 ]; then
+	[ "$behind" -gt 0 ] && exit 3
+	exit 0
+fi
+
+if [ -n "$(git status --porcelain)" ]; then
+	if [ "$DO_FORCE" -eq 1 ]; then
+		stash=$(git stash push -m "rice-update $(date '+%F %T')" 2>&1) || die "git stash fehlgeschlagen: $stash"
+		say "Lokale Änderungen gesichert: ${stash#*: }"
+	else
+		die "Lokale Änderungen im Arbeitsbaum – bitte committen oder 'rice-update --force' nutzen."
+	fi
+fi
+
+git pull --ff-only --quiet || die "git pull fehlgeschlagen (kein Fast-Forward?)."
+say "Aktualisiert: $(git log -1 --oneline)"
+
+if [ -x ./install.sh ]; then
+	./install.sh || die "install.sh fehlgeschlagen."
+else
+	die "install.sh nicht gefunden."
+fi
+
+if pgrep -x waybar >/dev/null 2>&1; then
+	"$RICE_DIR/scripts/rice-switch" --reload >/dev/null 2>&1 || true
+	say "Rice neu geladen."
+fi
+
+if [ -x "$RICE_DIR/scripts/rice-doctor" ]; then
+	"$RICE_DIR/scripts/rice-doctor" --quiet || say "Selbsttest meldet Probleme – siehe 'rice-doctor'."
+fi
+
+say "Fertig."

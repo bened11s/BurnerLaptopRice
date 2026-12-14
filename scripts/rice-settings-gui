@@ -95,6 +95,15 @@ def load_json(name: str, defaults: dict) -> dict:
     return data
 
 
+def version() -> str:
+    """Version aus der VERSION-Datei (steht im Repo neben install.sh)."""
+    try:
+        with open(os.path.join(RICE, "VERSION"), encoding="utf-8") as fh:
+            return fh.read().strip() or "dev"
+    except OSError:
+        return "dev"
+
+
 def colors() -> dict:
     palette = dict(FALLBACK)
     try:
@@ -307,7 +316,7 @@ PAGES = [
 
 class SettingsWindow(Gtk.ApplicationWindow):
     def __init__(self, app: Gtk.Application):
-        super().__init__(application=app, title="Einstellungen")
+        super().__init__(application=app, title=f"Einstellungen · BurnerLaptopRice v{version()}")
         self.set_default_size(1180, 860)
         self.palette = colors()
         self.appearance = load_json("appearance.json", APPEARANCE_DEFAULT)
@@ -694,6 +703,16 @@ class SettingsWindow(Gtk.ApplicationWindow):
         )
 
     # -- System ------------------------------------------------------------- #
+    def check_updates(self):
+        try:
+            res = subprocess.run([os.path.join(SCRIPTS, "rice-update"), "--check"],
+                                 capture_output=True, text=True, timeout=60)
+        except Exception as exc:  # noqa: BLE001
+            self.toast(f"Prüfung fehlgeschlagen: {exc}")
+            return
+        text = (res.stdout or res.stderr).strip().splitlines()
+        self.toast(text[-1] if text else "Keine Antwort vom Update-Skript")
+
     def page_system(self):
         idle = out(f"grep -oP 'timeout = \\K[0-9]+' {RICE}/config/hypr/hypridle.conf 2>/dev/null | paste -sd'/' -") or "unbekannt"
 
@@ -720,6 +739,10 @@ class SettingsWindow(Gtk.ApplicationWindow):
                          pill("Ansehen", lambda: self.action(f"{script('rice-settings')} keybinds", "Tastenkürzel geöffnet", refresh=False))),
                 card_row("Selbsttest", "Abhängigkeiten, Dienste, Bildschirme prüfen",
                          pill("Prüfen", lambda: self.action(f"kitty -e {script('rice-doctor')}", "Selbsttest geöffnet", refresh=False))),
+                card_row("Nach Updates suchen", "Repo mit Forgejo/GitHub abgleichen",
+                         pill("Suchen", self.check_updates)),
+                card_row("Update installieren", "Holen, installieren, Rice neu laden",
+                         pill("Update", lambda: self.action(f"kitty -e {script('rice-update')}", "Update-Fenster geöffnet", refresh=False))),
             ),
             group("Dateien"),
             card(

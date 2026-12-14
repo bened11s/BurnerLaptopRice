@@ -37,6 +37,7 @@ Hyprland 0.57+**.
 | **Leiste** | Module einzeln an/aus (CPU/GPU/RAM, Medien, Tray, Glocke, 12-h-Uhr) – `rice-bar`, Zustand in `$STATE/bar.json` |
 | **Wächter** | `burner-monitor-guard` prüft alle 20 s, ob jeder Bildschirm noch ein Bild liefert, und baut eingefrorene Outputs automatisch neu auf |
 | **Selbsttest** | `rice-doctor` prüft Abhängigkeiten, Config, Dienste, Bildschirme, Wallpaper und Befehle; im Einstellungsfenster unter System |
+| **Update** | `rice-update` holt Änderungen aus dem Repo, installiert sie, lädt die Rice neu und prüft sie; `--check` fragt nur nach |
 
 ## Installation
 
@@ -71,6 +72,19 @@ rice-switch status
 
 Beim Wechsel werden Shell/waybar/mako/hypridle getauscht und die Config neu
 geladen. `hyprctl reload` stellt jederzeit die alte Rice wieder her.
+
+## Aktualisieren
+
+```bash
+rice-update --check     # nur nachsehen, ob es etwas Neues gibt
+rice-update             # holen, installieren, neu laden, Selbsttest
+rice-update --force     # wie oben, aber lokale Änderungen vorher wegräumen
+```
+
+Das Update läuft nur aus dem Git-Checkout (`~/projects/BurnerLaptopRice`); die
+installierte Kopie unter `~/.local/share/burner-rice` wird dabei überschrieben.
+Im Einstellungsfenster findest du beides unter *System → Nach Updates suchen /
+Update installieren*.
 
 ## Wallpaper & Farben
 
@@ -180,9 +194,8 @@ rofi/mako/hyprlock das Gegenstück.
 | `CTRL + SUPER + SHIFT + R` | zurück zur Hyprland-Rice |
 | `SUPER + SHIFT + Q` | Prozess killen |
 
-Nicht belegt (nur in der Haupt-Rice): `SUPER + K` (Tastenkürzel-Übersicht),
-`SUPER + Period` (Emoji), `SUPER + Tab` (Workspace-Übersicht),
-`SUPER + ALT + D/M` (Widgets, Bildschirm-Profile) und die Aufnahme-Binds.
+In der Burner-Rice absichtlich nicht belegt: `SUPER + Tab` (Workspace-Übersicht),
+`SUPER + ALT + D` (Widgets) – die gehören zur Quickshell-Shell der Haupt-Rice.
 
 ## Struktur
 
@@ -195,11 +208,15 @@ config/
   kitty/       kitty.conf, colors.conf
   mako/        config (Farben kommen aus colors.conf)
   matugen/     config + Templates für alle Farbdateien
-scripts/       rice-switch, rice-wall, rice-settings, rice-appearance, rice-bar,
-               rice-power, rice-kill,
-               rice-waybar, rice-bluetooth, rice-wifi, rice-toggle,
+scripts/       rice-switch, rice-wall, rice-settings(-gui), rice-appearance, rice-bar,
+               rice-power, rice-kill, rice-doctor, rice-update,
+               rice-waybar, rice-bluetooth, rice-wifi, rice-toggle, rice-record,
+               rice-emoji, rice-keybinds, rice-monitors, rice-monitor-guard,
                rice-lockguard, rice-unlock
 wallpapers/    default.jpg
+VERSION        Version der Rice (auch im Fenstertitel und im Selbsttest)
+CHANGELOG.md   Änderungen je Version
+LICENSE        MIT
 ```
 
 ## Sperrbildschirm & Notentriegelung
@@ -219,6 +236,9 @@ Wirklich hinein kommt man nur so:
 3. `rice-unlock`
 
 Der Passwortschritt ist damit erzwungen – ohne Anmeldung bleibt die Session zu.
+`rice-unlock` lädt danach den Renderer neu und legt das Wallpaper auf jedem
+aktiven Bildschirm ab, damit keine Platzhalter auf einzelnen Monitoren hängen
+bleiben.
 
 ## Anpassen
 

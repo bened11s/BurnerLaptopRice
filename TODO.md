@@ -1,24 +1,31 @@
 # TODO
 
-Stand: 14.12.2026 · BurnerLaptopRice v1.0
+Stand: 14.12.2026 · BurnerLaptopRice v1.1.0
 
 ## Offen
 
-- **Sperrbildschirm auf mehreren Monitoren**
-  Am 13.12. blieb die Sitzung gesperrt, während `hyprlock` nicht mehr lief: alle
-  Monitore zeigten den Hyprland-Hinweis „lockscreen app died". Nach
-  `hl.clear_crashed_lockscreen()` war nur HDMI-A-1 frei, DVI-I-1 und DVI-I-2
-  behielten den Platzhalter, obwohl `hyprctl locked` bereits `false` war und
-  alle Monitore dpms an.
-  - Nächster Versuch: Szenario gezielt nachstellen (`hyprlock` starten, killen,
-    `clear_crashed_lockscreen`), dabei `hyprctl monitors -j` und
-    `hyprctl layers` beobachten.
-  - Grund für das Verschwinden von `hyprlock` im Normalbetrieb klären
-    (kein Coredump – evtl. Prozess von einem Skript beendet).
-- **Bildschirm-Wächter im Alltag beobachten**
-  `burner-monitor-guard` ist neu: nach ein paar Tagen `monitor-guard.log`
-  prüfen, ob er eingefrorene Outputs sauber heilt und nicht zu früh zuschlägt.
-- **Aufnahme / Emoji / Monitor-Profile** im Alltag weiter antesten.
+- **Sperrbildschirm auf mehreren Monitoren (nur noch Restrisiko)**
+  Am 13.12. blieb nach einem abgestürzten `hyprlock` der Hyprland-Hinweisschirm
+  stehen; nach `clear_crashed_lockscreen()` behielten DVI-I-1 und DVI-I-2 den
+  Platzhalter. `rice-unlock` lädt seit v1.1.0 zusätzlich den Renderer neu und
+  setzt das Wallpaper pro Output – der Fall wurde aber **nicht nachgestellt**,
+  weil ein Crashtest mit laufender PAM-Abfrage schon einmal eine Sperre
+  ausgelöst hat (`pam_faillock`).
+  - Wenn es wieder passiert: `rice-unlock` ausprobieren und
+    `~/.local/state/burner-rice/lockguard.log` behalten.
+  - Grund für das Verschwinden von `hyprlock` im Normalbetrieb ist weiterhin
+    unklar (kein Coredump).
+- **Bildschirm-Wächter beobachten**
+  `burner-monitor-guard` heilt eingefrorene Outputs; nach ein paar Tagen
+  `monitor-guard.log` prüfen, ob er zu früh zuschlägt.
+- **Alltagstest**: Aufnahme, Emoji-Picker, Monitor-Profile, Update-Weg
+  (`rice-update`) und Bluetooth nach längerer Wiedergabe.
+
+## Nächste Schritte (nach v1.1.0)
+
+- Sperrbildschirm: Szenario gezielt nachstellen, sobald ein Testrechner oder
+  eine Wegwerf-Session verfügbar ist.
+- Optional: weitere Darstellungs-Presets, mehr Leisten-Feinheiten.
 
 ## Erledigt (13.–14.12.)
 
@@ -39,12 +46,7 @@ Stand: 14.12.2026 · BurnerLaptopRice v1.0
 - Aufnahme (`rice-record`), Emoji (`rice-emoji`), Tastenkürzel (`rice-keybinds`),
   Monitor-Profile (`rice-monitors` inkl. `rearm` und `auto`).
 - Screenshot-Overlay mit Freeze, Bereich/Fenster, OCR/QR.
-- `rice-monitor-guard`: baut eingefrorene Outputs automatisch neu auf und
-  richtet verrutschte Anordnungen (negative Koordinaten) wieder ab 0,0 aus.
-- `rice-doctor`: Selbsttest für Abhängigkeiten, Config, Dienste, Bildschirme,
-  Wallpaper, Installation – auch im Einstellungsfenster unter System.
-
-## Nächste Schritte (nach v1.0)
-
-- Lockscreen-Mehrschirm-Bug nachstellen und beheben.
-- Optional: weitere Leisten-Feinheiten, mehr Darstellungs-Presets.
+- `rice-monitor-guard` und `rice-doctor` (Selbsttest, 27 Prüfungen).
+- `rice-update` (git pull, installieren, neu laden, prüfen) plus Einträge im
+  Einstellungsfenster; Version in `VERSION`, Fenstertitel und Selbsttest.
+- MIT-Lizenz und `CHANGELOG.md`.

@@ -22,6 +22,23 @@ locked=$(hyprctl locked 2>/dev/null || echo "unknown")
 if [ "$locked" = "true" ]; then
 	hyprctl eval 'hl.clear_crashed_lockscreen()' >/dev/null 2>&1
 	log "Notentriegelung per rice-unlock (TTY)"
+
+	# Nach clear_crashed_lockscreen bleiben auf einzelnen Outputs manchmal
+	# Hyprlands Platzhalter stehen, obwohl die Sitzung offen ist. Renderer
+	# neu laden und jeden Output einmal neu zeichnen lassen.
+	sleep 0.5
+	hyprctl dispatch "hl.dsp.force_renderer_reload()" >/dev/null 2>&1 || true
+	sleep 1
+
+	while read -r out; do
+		[ -n "$out" ] || continue
+		wp=""
+		[ -e "$STATE/current_wallpaper" ] && wp="$STATE/current_wallpaper"
+		if [ -n "$wp" ] && pidof awww-daemon >/dev/null 2>&1; then
+			awww img -o "$out" "$wp" >/dev/null 2>&1 || true
+		fi
+	done < <(hyprctl -j monitors all 2>/dev/null | jq -r '.[] | select(.disabled|not) | .name' 2>/dev/null)
+
 	echo "Session entsperrt. Bitte sofort wieder sperren (SUPER+L) und den Grund pruefen:"
 	echo "  $STATE/lockguard.log"
 	exit 0

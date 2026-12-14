@@ -84,6 +84,8 @@ done)
 if [ -z "$miss" ]; then say_ok "Befehle in ~/.local/bin verlinkt"
 else say_bad "nicht verlinkt: $miss"; fi
 
+if [ -f "$RICE_DIR/VERSION" ]; then say_ok "Version $(cat "$RICE_DIR/VERSION")"; fi
+
 if [ -n "$QUIET" ]; then
 	printf '%d ok, %d warnungen, %d fehler\n' "$ok" "$warn" "$bad"
 else
