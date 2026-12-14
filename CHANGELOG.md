@@ -1,5 +1,12 @@
 # Änderungen
 
+## v1.4.3
+
+- Rofi-Menüs: Eingabefeld und Abstände haben jetzt feste Farben (surface_container_high
+  bzw. surface_container). Vorher schien durch das Eingabefeld und zwischen den
+  Zeilen der weiße Standardhintergrund von rofi durch – Ursache war `transparent`
+  bzw. ein fehlender Hintergrund für `mainbox`.
+
 ## v1.4.2
 
 - Kompakte Menüs (rofi) werden jetzt komplett von matugen erzeugt – Farben direkt

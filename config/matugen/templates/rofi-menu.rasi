@@ -23,6 +23,7 @@ window {
 
 mainbox {
 	spacing: 10px;
+	background-color: {{colors.surface_container.default.hex}};
 	children: [ "inputbar", "listview", "message" ];
 }
 
@@ -36,12 +37,12 @@ inputbar {
 
 prompt {
 	padding: 0px 10px 0px 0px;
-	background-color: transparent;
+	background-color: {{colors.surface_container_high.default.hex}};
 	text-color: {{colors.primary.default.hex}};
 }
 
 entry {
-	background-color: transparent;
+	background-color: {{colors.surface_container_high.default.hex}};
 	text-color: {{colors.on_surface.default.hex}};
 	placeholder: "Suchen…";
 	placeholder-color: {{colors.outline.default.hex}};
@@ -90,7 +91,7 @@ element-text {
 }
 
 message {
-	background-color: transparent;
+	background-color: {{colors.surface_container.default.hex}};
 	text-color: {{colors.outline.default.hex}};
 }
 

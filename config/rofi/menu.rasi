@@ -23,6 +23,7 @@ window {
 
 mainbox {
 	spacing: 10px;
+	background-color: #1e1f25;
 	children: [ "inputbar", "listview", "message" ];
 }
 
@@ -36,12 +37,12 @@ inputbar {
 
 prompt {
 	padding: 0px 10px 0px 0px;
-	background-color: transparent;
+	background-color: #282a2f;
 	text-color: #adc6ff;
 }
 
 entry {
-	background-color: transparent;
+	background-color: #282a2f;
 	text-color: #e2e2e9;
 	placeholder: "Suchen…";
 	placeholder-color: #8e9099;
@@ -90,7 +91,7 @@ element-text {
 }
 
 message {
-	background-color: transparent;
+	background-color: #1e1f25;
 	text-color: #8e9099;
 }
 
