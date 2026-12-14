@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# BurnerLaptopRice · Sicherung von Konfiguration und Skripten
+#   rice-backup                 sichert nach ~/.local/state/burner-rice/backups/
+#   rice-backup --list          zeigt vorhandene Sicherungen
+#   rice-backup --restore latest|DATEI   spielt eine Sicherung zurück und installiert neu
+# Wallpaper werden nicht mitgesichert (zu groß) – nur Konfiguration und Skripte.
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/burner-rice"
+BACKUPS="$STATE/backups"
+
+usage() {
+	sed -n '3,9p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+create() {
+	mkdir -p "$BACKUPS"
+	local ts file
+	ts=$(date '+%Y%m%d-%H%M%S')
+	file="$BACKUPS/burner-$ts.tar.gz"
+	local items=()
+	for i in config scripts VERSION CHANGELOG.md README.md LICENSE install.sh; do
+		[ -e "$RICE_DIR/$i" ] && items+=("$i")
+	done
+	# Zustand (Darstellung, Leiste, Monitorprofile) dazu, soweit vorhanden
+	local state_items=()
+	for i in appearance.json bar.json monitor-profiles.json; do
+		[ -f "$STATE/$i" ] && state_items+=("$i")
+	done
+	{
+		tar -czf "$file" -C "$RICE_DIR" "${items[@]}" || exit 1
+		if [ "${#state_items[@]}" -gt 0 ]; then
+			local tmp
+			tmp=$(mktemp -d)
+			mkdir -p "$tmp/state"
+			cp "$STATE"/*.json "$tmp/state/" 2>/dev/null
+			tar -czf "$file" --append -C "$tmp" state 2>/dev/null
+			rm -rf "$tmp"
+		fi
+	}
+	notify-send -a Rice -i document-save "Sicherung erstellt" "$(basename "$file")" 2>/dev/null
+	echo "$file"
+}
+
+list() {
+	if [ ! -d "$BACKUPS" ] || ! compgen -G "$BACKUPS/*.tar.gz" >/dev/null; then
+		echo "Keine Sicherungen in $BACKUPS"
+		return 0
+	fi
+	ls -lh "$BACKUPS"/*.tar.gz | awk '{printf "%s  %s %s  %s\n", $9, $5, $6" "$7" "$8, ""}'
+}
+
+restore() {
+	local want="${1:-latest}"
+	[ -d "$BACKUPS" ] || { echo "Keine Sicherungen vorhanden." >&2; exit 1; }
+	local file
+	if [ "$want" = "latest" ]; then
+		file=$(ls -1t "$BACKUPS"/*.tar.gz 2>/dev/null | head -n1)
+	else
+		file="$want"
+		[ -f "$file" ] || file="$BACKUPS/$want"
+	fi
+	[ -f "$file" ] || { echo "Sicherung nicht gefunden: $want" >&2; exit 1; }
+
+	if [ "${2:-}" != "--yes" ] && [ "${ASSUME_YES:-0}" != "1" ]; then
+		local ans
+		read -r -p "Sicherung $(basename "$file") über die aktuelle Konfiguration legen? [j/N] " ans
+		case "$ans" in j|J|y|Y) ;; *) echo "Abgebrochen."; return 1 ;; esac
+	fi
+
+	local tmp
+	tmp=$(mktemp -d)
+	tar -xzf "$file" -C "$tmp" || { rm -rf "$tmp"; exit 1; }
+
+	[ -d "$tmp/config" ] && { rm -rf "$RICE_DIR/config"; cp -a "$tmp/config" "$RICE_DIR/"; }
+	[ -d "$tmp/scripts" ] && { cp -a "$tmp/scripts/." "$RICE_DIR/scripts/"; }
+	for f in VERSION CHANGELOG.md README.md LICENSE install.sh; do
+		[ -f "$tmp/$f" ] && cp -a "$tmp/$f" "$RICE_DIR/$f"
+	done
+	if [ -d "$tmp/state" ]; then
+		mkdir -p "$STATE"
+		cp -a "$tmp/state/." "$STATE/"
+	fi
+	rm -rf "$tmp"
+	chmod +x "$RICE_DIR"/scripts/* "$RICE_DIR/install.sh" 2>/dev/null
+
+	echo "Sicherung eingespielt – installiere neu …"
+	"$RICE_DIR/install.sh" >/dev/null || { echo "install.sh fehlgeschlagen." >&2; exit 1; }
+	if pgrep -x waybar >/dev/null 2>&1; then
+		"$RICE_DIR/scripts/rice-switch" --reload >/dev/null 2>&1 || true
+	fi
+	notify-send -a Rice -i document-revert "Sicherung eingespielt" "$(basename "$file")" 2>/dev/null
+	echo "Fertig."
+}
+
+case "${1:-}" in
+	"")           create ;;
+	--list|-l)    list ;;
+	--restore|-r)
+		shift
+		restore "${1:-latest}" "${2:-}"
+		;;
+	--help|-h)    usage ;;
+	*)            usage; exit 2 ;;
+esac

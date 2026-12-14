@@ -207,6 +207,13 @@
         "scroll-step": 5
     },
 
+    "custom/power-profile": {
+        "exec": "~/.local/share/burner-rice/scripts/rice-power-profile get",
+        "interval": 15,
+        "tooltip": false,
+        "on-click": "~/.local/share/burner-rice/scripts/rice-power-profile next"
+    },
+
     "custom/power": {
         "format": "󰐥",
         "tooltip": false,

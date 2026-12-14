@@ -78,6 +78,7 @@ tooltip label {
 #custom-gpu,
 #memory,
 #custom-power,
+#custom-power-profile,
 #custom-sep,
 #custom-mako,
 #mpris,
@@ -125,6 +126,10 @@ tooltip label {
 
 #custom-power {
     color: @error;
+}
+
+#custom-power-profile {
+    color: @secondary;
 }
 
 @keyframes blink {

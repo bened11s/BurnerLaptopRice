@@ -590,6 +590,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
             card(
                 toggle("stats", "Systemwerte", "CPU, GPU und RAM anzeigen"),
                 toggle("tray", "Tray", "Symbole laufender Programme"),
+                toggle("power", "Energieprofil", "Auslastung, Ausgewogen, Stromsparen (Klick wechselt)"),
             ),
             group("Mitte"),
             card(
@@ -713,6 +714,11 @@ class SettingsWindow(Gtk.ApplicationWindow):
         text = (res.stdout or res.stderr).strip().splitlines()
         self.toast(text[-1] if text else "Keine Antwort vom Update-Skript")
 
+    def make_backup(self):
+        res = subprocess.run([script("rice-backup")], capture_output=True, text=True, timeout=60)
+        text = (res.stdout or res.stderr).strip().splitlines()
+        self.toast(f"Sicherung: {os.path.basename(text[-1])}" if text else "Sicherung fehlgeschlagen")
+
     def page_system(self):
         idle = out(f"grep -oP 'timeout = \\K[0-9]+' {RICE}/config/hypr/hypridle.conf 2>/dev/null | paste -sd'/' -") or "unbekannt"
 
@@ -739,6 +745,12 @@ class SettingsWindow(Gtk.ApplicationWindow):
                          pill("Ansehen", lambda: self.action(f"{script('rice-settings')} keybinds", "Tastenkürzel geöffnet", refresh=False))),
                 card_row("Selbsttest", "Abhängigkeiten, Dienste, Bildschirme prüfen",
                          pill("Prüfen", lambda: self.action(f"kitty -e {script('rice-doctor')}", "Selbsttest geöffnet", refresh=False))),
+                card_row("Reparieren", "Selbsttest mit automatischer Reparatur",
+                         pill("Reparieren", lambda: self.action(f"kitty -e {script('rice-doctor')} --fix", "Reparatur geöffnet", refresh=False))),
+                card_row("Sicherung", "Konfiguration und Skripte archivieren",
+                         pill("Sichern", self.make_backup)),
+                card_row("Sicherungen", "Vorhandene Archive ansehen",
+                         pill("Liste", lambda: self.action(f"kitty -e {script('rice-backup')} --list", "Sicherungen geöffnet", refresh=False))),
                 card_row("Nach Updates suchen", "Repo mit Forgejo/GitHub abgleichen",
                          pill("Suchen", self.check_updates)),
                 card_row("Update installieren", "Holen, installieren, Rice neu laden",

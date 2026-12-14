@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# BurnerLaptopRice · Energieprofil (power-profiles-daemon)
+# get     -> "󰓅 performance" (für die waybar)
+# next    -> nächstes Profil (performance -> balanced -> power-saver -> …)
+# set X   -> performance|balanced|power-saver
+set -uo pipefail
+
+icon() {
+	case "$1" in
+		performance) printf '󰓅' ;;
+		power-saver) printf '󰌪' ;;
+		*)           printf '󰾆' ;;
+	esac
+}
+
+cur() {
+	powerprofilesctl get 2>/dev/null || echo unbekannt
+}
+
+case "${1:-get}" in
+	get)
+		p=$(cur)
+		printf '%s %s\n' "$(icon "$p")" "$p"
+		;;
+	next)
+		case "$(cur)" in
+			performance) powerprofilesctl set balanced ;;
+			balanced)    powerprofilesctl set power-saver ;;
+			*)           powerprofilesctl set performance ;;
+		esac
+		p=$(cur)
+		notify-send -a Rice -i preferences-system "Energieprofil" "$(icon "$p")  $p"
+		;;
+	set)
+		[ -n "${2:-}" ] || { echo "usage: rice-power-profile set performance|balanced|power-saver" >&2; exit 2; }
+		powerprofilesctl set "$2" || exit 1
+		;;
+	*)
+		echo "usage: rice-power-profile [get|next|set <profil>]" >&2
+		exit 2
+		;;
+esac

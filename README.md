@@ -36,8 +36,10 @@ Hyprland 0.57+**.
 | **Darstellung** | Rundung, Deckkraft, Schriftgröße/-stärke der Leiste – `rice-appearance`, schreibt `waybar/style.css` aus `style.css.in` |
 | **Leiste** | Module einzeln an/aus (CPU/GPU/RAM, Medien, Tray, Glocke, 12-h-Uhr) – `rice-bar`, Zustand in `$STATE/bar.json` |
 | **Wächter** | `burner-monitor-guard` prüft alle 20 s, ob jeder Bildschirm noch ein Bild liefert, und baut eingefrorene Outputs automatisch neu auf |
-| **Selbsttest** | `rice-doctor` prüft Abhängigkeiten, Config, Dienste, Bildschirme, Wallpaper und Befehle; im Einstellungsfenster unter System |
+| **Selbsttest** | `rice-doctor` prüft Abhängigkeiten, Config, Dienste, Bildschirme, Wallpaper und Befehle; `--fix` repariert, was es reparieren kann (Dienste, eingefrorene Bildschirme, Wallpaper, Verlinkung) |
 | **Update** | `rice-update` holt Änderungen aus dem Repo, installiert sie, lädt die Rice neu und prüft sie; `--check` fragt nur nach |
+| **Energie** | Energieprofil von `power-profiles-daemon` in der Leiste (`rice-power-profile`): Klick schaltet Auslastung → Ausgewogen → Stromsparen |
+| **Sicherung** | `rice-backup` archiviert Config, Skripte und Einstellungen nach `~/.local/state/burner-rice/backups/`; `--restore latest` spielt sie zurück und installiert neu |
 
 ## Installation
 

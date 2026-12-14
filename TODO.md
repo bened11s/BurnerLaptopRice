@@ -21,13 +21,20 @@ Stand: 14.12.2026 · BurnerLaptopRice v1.1.0
 - **Alltagstest**: Aufnahme, Emoji-Picker, Monitor-Profile, Update-Weg
   (`rice-update`) und Bluetooth nach längerer Wiedergabe.
 
-## Nächste Schritte (nach v1.1.0)
+## Nächste Schritte (nach v1.2.0)
 
 - Sperrbildschirm: Szenario gezielt nachstellen, sobald ein Testrechner oder
   eine Wegwerf-Session verfügbar ist.
 - Optional: weitere Darstellungs-Presets, mehr Leisten-Feinheiten.
+- Optional: Sicherung automatisch vor jedem `rice-update` anlegen.
 
 ## Erledigt (13.–14.12.)
+
+- v1.2.0: Energieprofil in der Leiste (`rice-power-profile`), Sicherung
+  (`rice-backup`, `--list`, `--restore latest`), `rice-doctor --fix`
+  repariert Dienste, eingefrorene Bildschirme, Wallpaper und Verlinkung.
+- Wächter getestet: negative Koordinaten werden innerhalb von 20 s
+  zurückgesetzt (Test mit `-1817x925` → nach einem Intervall wieder 0,0).
 
 - Config-Laden per Flagdatei statt `hyprctl eval` (eval-Binds sind tote
   Hüllen); `rice-switch` setzt/löscht `$STATE/active` und lädt neu.

@@ -1,5 +1,17 @@
 # Änderungen
 
+## v1.2.0 – 14.12.2026
+
+- **Energieprofil** in der Leiste (`rice-power-profile`): zeigt `power-profiles-daemon`
+  an, Klick schaltet Auslastung → Ausgewogen → Stromsparen. An/aus unter
+  *Leiste* im Einstellungsfenster.
+- **Sicherung und Wiederherstellung**: `rice-backup` legt Config, Skripte und
+  Einstellungen als tar.gz ab, `--list` zeigt sie, `--restore latest` spielt
+  zurück und installiert neu. Im Fenster unter *System*.
+- **Selbsttest repariert jetzt**: `rice-doctor --fix` startet fehlende Dienste,
+  baut eingefrorene Bildschirme neu auf, setzt Wallpaper/Farben zurück und
+  verlinkt Befehle neu.
+
 ## v1.1.0 – 14.12.2026
 
 - **Updates aus dem Repo**: `rice-update` holt Änderungen (`git pull`), installiert,

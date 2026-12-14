@@ -8,14 +8,21 @@
 #
 #    rice-doctor          Bericht im Terminal
 #    rice-doctor --quiet  nur Zaehler
+#    rice-doctor --fix    repariert was moeglich ist (Dienste, Bildschirme, Wallpaper, Links)
 # ===========================================================================
 set -uo pipefail
 
 RICE_DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 STATE="$HOME/.local/state/burner-rice"
 CONF="$RICE_DIR/config/hypr/hyprland.lua"
-QUIET=""
-[ "${1:-}" = "--quiet" ] && QUIET=1
+QUIET=""; FIX=""
+for a in "$@"; do
+	case "$a" in
+		--quiet) QUIET=1 ;;
+		--fix) FIX=1 ;;
+	esac
+done
+fixnote() { [ -n "$FIX" ] && printf '  ↻ %s\n' "$*"; return 0; }
 
 ok=0; bad=0; warn=0
 green=$'\e[32m'; red=$'\e[31m'; yellow=$'\e[33m'; dim=$'\e[2m'; off=$'\e[0m'
@@ -52,15 +59,30 @@ for u in burner-idle burner-lockguard burner-monitor-guard; do
 	if systemctl --user is-active --quiet "$u.service" 2>/dev/null; then say_ok "$u läuft"
 	else say_warn "$u ist nicht aktiv"; fi
 done
+missing_procs=""
 for p in waybar mako awww-daemon; do
 	if pgrep -x "$p" >/dev/null 2>&1; then say_ok "$p läuft"
-	else say_bad "$p läuft nicht"; fi
+	else missing_procs="$missing_procs $p"; say_bad "$p läuft nicht"; fi
 done
+if [ -n "$missing_procs" ] && [ -n "$FIX" ] && [ -f "$STATE/active" ]; then
+	fixnote "Rice-Dienste neu starten ($missing_procs )"
+	"$RICE_DIR/scripts/rice-switch" --reload >/dev/null 2>&1 || true
+	sleep 1.5
+	for p in $missing_procs; do
+		if pgrep -x "$p" >/dev/null 2>&1; then ok=$((ok+1)); bad=$((bad>0?bad-1:0)); else :; fi
+	done
+fi
 
 section "Bildschirme"
 while read -r name mode; do
 	[ -n "$name" ] || continue
 	if timeout 6 grim -o "$name" -t ppm - >/dev/null 2>&1; then say_ok "$name liefert Bild ($mode)"
+	elif [ -n "$FIX" ]; then
+		fixnote "Bildschirm $name neu aufbauen"
+		"$RICE_DIR/scripts/rice-monitors" rearm "$name" >/dev/null 2>&1 || true
+		sleep 1
+		if timeout 6 grim -o "$name" -t ppm - >/dev/null 2>&1; then say_ok "$name liefert wieder Bild ($mode)"
+		else say_bad "$name liefert weiterhin kein Bild (rice-monitors rearm $name)"; fi
 	else say_bad "$name liefert kein Bild (rice-monitors rearm $name)"; fi
 done < <(hyprctl -j monitors 2>/dev/null | jq -r '.[] | select(.disabled | not) | "\(.name) \(.width)x\(.height)@\(.refreshRate|floor)"')
 
@@ -68,6 +90,10 @@ section "Wallpaper und Farben"
 if [ -f "$STATE/current_wallpaper" ]; then
 	img=$(readlink -f "$STATE/current_wallpaper")
 	if [ -f "$img" ]; then say_ok "Wallpaper: $(basename "$img")"
+	elif [ -n "$FIX" ]; then
+		fixnote "Wallpaper/Farben neu setzen (rice-wall --restore)"
+		"$RICE_DIR/scripts/rice-wall" --restore >/dev/null 2>&1 || true
+		[ -f "$(readlink -f "$STATE/current_wallpaper")" ] && say_ok "Wallpaper wiederhergestellt" || say_bad "Wallpaper-Symlink zeigt ins Leere: $img"
 	else say_bad "Wallpaper-Symlink zeigt ins Leere: $img"; fi
 else say_warn "kein Wallpaper gesetzt (rice-wall)"; fi
 if [ -f "$RICE_DIR/config/hypr/colors.lua" ]; then say_ok "Farben erzeugt: colors.lua"
@@ -82,6 +108,11 @@ miss=$(for f in rice-switch rice-wall rice-settings rice-settings-gui rice-monit
 	[ -L "$HOME/.local/bin/$f" ] || echo "$f"
 done)
 if [ -z "$miss" ]; then say_ok "Befehle in ~/.local/bin verlinkt"
+elif [ -n "$FIX" ]; then
+	fixnote "Befehle neu verlinken (install.sh)"
+	"$RICE_DIR/install.sh" >/dev/null 2>&1 || true
+	miss2=$(for f in $miss; do [ -L "$HOME/.local/bin/$f" ] || echo "$f"; done)
+	if [ -z "$miss2" ]; then say_ok "Befehle in ~/.local/bin verlinkt"; else say_bad "nicht verlinkt: $miss2"; fi
 else say_bad "nicht verlinkt: $miss"; fi
 
 if [ -f "$RICE_DIR/VERSION" ]; then say_ok "Version $(cat "$RICE_DIR/VERSION")"; fi
