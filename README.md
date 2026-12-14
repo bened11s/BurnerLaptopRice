@@ -37,7 +37,8 @@ Hyprland 0.57+**.
 | **Leiste** | Module einzeln an/aus (CPU/GPU/RAM, Medien, Tray, Glocke, 12-h-Uhr) – `rice-bar`, Zustand in `$STATE/bar.json` |
 | **Wächter** | `burner-monitor-guard` prüft alle 20 s, ob jeder Bildschirm noch ein Bild liefert, und baut eingefrorene Outputs automatisch neu auf |
 | **Selbsttest** | `rice-doctor` prüft Abhängigkeiten, Config, Dienste, Bildschirme, Wallpaper und Befehle; `--fix` repariert, was es reparieren kann (Dienste, eingefrorene Bildschirme, Wallpaper, Verlinkung) |
-| **Update** | `rice-update` holt Änderungen aus dem Repo, installiert sie, lädt die Rice neu und prüft sie; `--check` fragt nur nach |
+| **Funktionstest** | `rice-smoke` testet die Werkzeuge einmal echt durch (Tastenkürzel, Emoji, Darstellung, Leiste, Energieprofil, Monitorprofile, Wallpaper, Sicherung, Update, kurze Testaufnahme); `--quick` lässt Aufnahme und Update aus |
+| **Update** | `rice-update` sichert vorher automatisch, holt Änderungen aus dem Repo, installiert sie, lädt die Rice neu und prüft sie; `--check` fragt nur nach |
 | **Energie** | Energieprofil von `power-profiles-daemon` in der Leiste (`rice-power-profile`): Klick schaltet Auslastung → Ausgewogen → Stromsparen |
 | **Sicherung** | `rice-backup` archiviert Config, Skripte und Einstellungen nach `~/.local/state/burner-rice/backups/`; `--restore latest` spielt sie zurück und installiert neu |
 
@@ -127,7 +128,8 @@ ab 0,0 nebeneinander. Das deckt den Fall ab, dass ein Monitor „an" ist, aber
 nur noch ein Standbild zeigt.
 
 Denselben Selbsttest gibt es im Einstellungsfenster unter **System →
-Selbsttest**.
+Selbsttest**; der Funktionstest der Werkzeuge (`rice-smoke`) liegt direkt
+darüber unter **System → Funktionstest**.
 
 ## Wichtigste Keybinds
 
@@ -211,7 +213,8 @@ config/
   mako/        config (Farben kommen aus colors.conf)
   matugen/     config + Templates für alle Farbdateien
 scripts/       rice-switch, rice-wall, rice-settings(-gui), rice-appearance, rice-bar,
-               rice-power, rice-kill, rice-doctor, rice-update,
+               rice-power, rice-kill, rice-doctor, rice-smoke, rice-update,
+               rice-backup, rice-power-profile,
                rice-waybar, rice-bluetooth, rice-wifi, rice-toggle, rice-record,
                rice-emoji, rice-keybinds, rice-monitors, rice-monitor-guard,
                rice-lockguard, rice-unlock

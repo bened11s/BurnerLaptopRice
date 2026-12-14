@@ -14,6 +14,10 @@
 set -uo pipefail
 
 RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+# Wird die installierte Kopie aufgerufen, im Projektordner nachsehen.
+if [ ! -d "$RICE_DIR/.git" ] && [ -d "$HOME/projects/BurnerLaptopRice/.git" ]; then
+	RICE_DIR="$HOME/projects/BurnerLaptopRice"
+fi
 STATE="$HOME/.local/state/burner-rice"
 DO_CHECK=0
 DO_FORCE=0
@@ -76,6 +80,12 @@ if [ -n "$(git status --porcelain)" ]; then
 	else
 		die "Lokale Änderungen im Arbeitsbaum – bitte committen oder 'rice-update --force' nutzen."
 	fi
+fi
+
+# Vor dem Update automatisch sichern, falls rice-backup vorhanden ist.
+if [ -x "$RICE_DIR/scripts/rice-backup" ]; then
+	backup=$("$RICE_DIR/scripts/rice-backup" 2>&1 | tail -n1) || backup=""
+	[ -n "$backup" ] && say "Sicherung: $backup"
 fi
 
 git pull --ff-only --quiet || die "git pull fehlgeschlagen (kein Fast-Forward?)."

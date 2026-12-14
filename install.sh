@@ -43,7 +43,7 @@ if [ "${1:-}" = "--uninstall" ]; then
 	pkill -x hypridle 2>/dev/null || true
 	pkill -x awww-daemon 2>/dev/null || true
 	rm -rf "$DEST"
-	for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-monitor-guard rice-doctor rice-update rice-backup rice-power-profile; do
+	for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-monitor-guard rice-doctor rice-update rice-backup rice-power-profile rice-smoke; do
 		[ -L "$BIN/$f" ] && rm -f "$BIN/$f"
 	done
 
@@ -84,7 +84,7 @@ fi
 
 echo "==> Skripte ausfuehrbar machen"
 chmod +x "$DEST"/scripts/* "$DEST"/config/hypr/scripts/*.sh
-for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-monitor-guard rice-doctor rice-update rice-backup rice-power-profile; do
+for f in rice-switch rice-wall rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-monitor-guard rice-doctor rice-update rice-backup rice-power-profile rice-smoke; do
 	ln -sfn "$DEST/scripts/$f" "$BIN/$f"
 done
 

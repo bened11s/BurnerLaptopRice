@@ -116,6 +116,7 @@ run_action() {
 		record-stop)      "$SCRIPTS/rice-record" --stop ;;
 		idle-edit)        setsid $EDITOR "$CONF/hypridle.conf" ;;
 		doctor)           kitty -e "$SCRIPTS/rice-doctor" ;;
+		smoke)            kitty -e "$SCRIPTS/rice-smoke" ;;
 		doctor-fix)       kitty -e "$SCRIPTS/rice-doctor" --fix ;;
 		backup)           local f; f=$("$SCRIPTS/rice-backup"); notify "Sicherung erstellt" "$(basename "$f")" ;;
 		backup-list)      kitty -e "$SCRIPTS/rice-backup" --list ;;
@@ -275,6 +276,7 @@ page_system() {
 󰈙  Hyprland-Config bearbeiten|hypr-edit
 󰞅  Emoji-Picker|emoji
 󰋼  Selbsttest|doctor
+󰓅  Funktionstest|smoke
 󰒃  Reparieren|doctor-fix
 󱑤  Sichern|backup
 󱑤  Sicherungen ansehen|backup-list

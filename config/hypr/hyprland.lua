@@ -64,7 +64,10 @@ local function read_drm_connectors()
 		if status == "connected" and path then
 			local port = path:match("/([^/]+)/status$") or ""
 			port = port:gsub("^card%d+%-", "")
-			if port:match("^(eDP|LVDS|DSI)%-") then
+			-- Achtung: Lua-Patterns kennen kein "|". Die Alternation muss
+			-- einzeln geprueft werden, sonst matcht "^(eDP|LVDS|DSI)%-"
+			-- wortwoertlich und interne Panels gelten nie als intern.
+			if port:match("^eDP%-") or port:match("^LVDS%-") or port:match("^DSI%-") then
 				internal[#internal + 1] = port
 			elseif port ~= "" and not port:match("^Writeback") then
 				external[#external + 1] = port
@@ -114,9 +117,14 @@ local function apply_monitors()
 						if m.disabled == true then
 							m.disabled = false
 							m.mode = m.mode or "preferred"
-							m.position = m.position or "auto"
 							m.scale = m.scale or 1
 						end
+						-- Positionen aus monitors.lua sind relativ zum
+						-- Mehrschirm-Aufbau (eDP-1 steht dort z. B. links
+						-- vom HP-Monitor, x = -1817). Allein angeschlossen
+						-- waere der Laptop-Bildschirm damit selbst
+						-- ausserhalb des sichtbaren Bereichs.
+						m.position = "0x0"
 						break
 					end
 				end
@@ -132,7 +140,7 @@ local function apply_monitors()
 				if type(m) == "table" and m.output == p then covered = true break end
 			end
 			if not covered then
-				hl.monitor({ output = p, disabled = false, mode = "preferred", position = "auto", scale = 1 })
+				hl.monitor({ output = p, disabled = false, mode = "preferred", position = "0x0", scale = 1 })
 			end
 		end
 	else

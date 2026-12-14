@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  rice-smoke – Funktionstest der Burner-Rice (prüft die Alltagsfunktionen)
+#
+#  Anders als rice-doctor (Dienste, Konfiguration, Installation) testet
+#  rice-smoke die Werkzeuge einmal echt durch: Tastenkürzel-Liste, Emoji-Cache,
+#  Darstellung, Leiste, Energieprofil, Monitor-Profile, Sicherung, Update-Weg
+#  und eine kurze Testaufnahme (wird danach gelöscht).
+#
+#    rice-smoke            alles prüfen
+#    rice-smoke --quick    nur die schnellen Prüfungen (ohne Aufnahme/Update)
+#
+#  Exit 0 = alles gut, 1 = mindestens ein Fehler.
+# ===========================================================================
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+STATE="$HOME/.local/state/burner-rice"
+SCRIPTS="$RICE_DIR/scripts"
+QUICK=0
+[ "${1:-}" = "--quick" ] && QUICK=1
+
+ok=0 warn=0 fail=0
+pass() { ok=$((ok + 1)); printf '  \033[32m✓\033[0m %s\n' "$*"; }
+warn() { warn=$((warn + 1)); printf '  \033[33m!\033[0m %s\n' "$*"; }
+bad()  { fail=$((fail + 1)); printf '  \033[31m✗\033[0m %s\n' "$*"; }
+section() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+
+# ---------------------------------------------------------------------------
+section "Werkzeuge"
+
+# Tastenkürzel-Liste
+n=$(timeout 10 "$SCRIPTS/rice-keybinds" --plain 2>/dev/null | wc -l)
+if [ "$n" -gt 20 ]; then pass "Tastenkürzel-Liste ($n Einträge)"; else bad "Tastenkürzel-Liste leer ($n)"; fi
+
+# Emoji-Cache
+if [ ! -s "$STATE/emoji.txt" ]; then
+	timeout 30 "$SCRIPTS/rice-emoji" --refresh >/dev/null 2>&1 || true
+fi
+n=$(wc -l <"$STATE/emoji.txt" 2>/dev/null || echo 0)
+if [ "$n" -gt 1000 ]; then pass "Emoji-Liste ($n Einträge)"; else bad "Emoji-Liste fehlt oder zu klein ($n)"; fi
+
+# Darstellung
+r=$("$SCRIPTS/rice-appearance" get radius 2>/dev/null)
+if [[ "$r" =~ ^[0-9]+$ ]]; then pass "Darstellung lesbar (Rundung ${r}px)"; else bad "rice-appearance get radius fehlgeschlagen"; fi
+if "$SCRIPTS/rice-appearance" render >/dev/null 2>&1 && [ -s "$RICE_DIR/config/waybar/style.css" ]; then
+	pass "style.css gerendert"
+else
+	bad "style.css konnte nicht gerendert werden"
+fi
+
+# Leiste / Module
+s=$("$SCRIPTS/rice-bar" get stats 2>/dev/null | jq -r 'if has("stats") then .stats|tostring else empty end' 2>/dev/null)
+if [ "$s" = "true" ] || [ "$s" = "false" ]; then pass "Leisten-Einstellungen lesbar (stats=$s)"; else bad "rice-bar get stats fehlgeschlagen"; fi
+
+# Energieprofil
+p=$("$SCRIPTS/rice-power-profile" get 2>/dev/null)
+case "$p" in *performance*|*balanced*|*power-saver*) pass "Energieprofil: ${p}";; *) bad "Energieprofil nicht lesbar";; esac
+
+# Monitor-Profile
+if "$SCRIPTS/rice-monitors" list >/dev/null 2>&1; then pass "Monitorprofile auflistbar"; else bad "rice-monitors list fehlgeschlagen"; fi
+
+# Wallpaper
+wp=$(readlink -f "$STATE/current_wallpaper" 2>/dev/null || true)
+if [ -n "$wp" ] && [ -r "$wp" ]; then pass "Wallpaper: $(basename "$wp")"; else bad "Wallpaper-Symlink fehlt"; fi
+
+[ "$QUICK" = 1 ] && { echo; echo "$ok ok, $warn Warnungen, $fail Fehler (schnell)"; [ "$fail" -eq 0 ]; exit $?; }
+
+# ---------------------------------------------------------------------------
+section "Sicherung und Update"
+
+bout=$("$SCRIPTS/rice-backup" 2>&1 | tail -n1)
+bpath=""
+for tok in $bout; do [[ "$tok" == *.tar.gz ]] && bpath="$tok"; done
+if [ -n "$bpath" ] && [ -f "$bpath" ]; then
+	pass "Sicherung erstellt ($(basename "$bpath"), $(du -h "$bpath" | cut -f1))"
+else
+	bad "Sicherung fehlgeschlagen: $bout"
+fi
+
+timeout 25 "$SCRIPTS/rice-update" --check >/dev/null 2>&1
+rc=$?
+if [ "$rc" -eq 0 ]; then pass "Update-Prüfung: alles aktuell"
+elif [ "$rc" -eq 3 ]; then warn "Update-Prüfung: neue Commits vorhanden (rice-update)"
+else warn "Update-Prüfung nicht möglich (rc=$rc)"; fi
+
+# ---------------------------------------------------------------------------
+section "Aufnahme"
+
+if ! command -v gpu-screen-recorder >/dev/null 2>&1; then
+	warn "gpu-screen-recorder nicht installiert"
+else
+	recdir="${XDG_VIDEOS_DIR:-$HOME/Videos}/Recordings"
+	before=$(ls -1t "$recdir"/*.mp4 2>/dev/null | head -n1 || true)
+	btime=$(stat -c %Y "$before" 2>/dev/null || echo 0)
+	timeout 10 "$SCRIPTS/rice-record" >/dev/null 2>&1 &
+	sleep 3
+	timeout 10 "$SCRIPTS/rice-record" --stop >/dev/null 2>&1 || true
+	sleep 1
+	newest=$(ls -1t "$recdir"/*.mp4 2>/dev/null | head -n1 || true)
+	if [ -n "$newest" ] && [ "$(stat -c %Y "$newest" 2>/dev/null || echo 0)" -gt "$btime" ]; then
+		size=$(stat -c %s "$newest")
+		if [ "$size" -gt 10000 ]; then
+			pass "Testaufnahme ok ($(du -h "$newest" | cut -f1))"
+			rm -f "$newest"
+		else
+			bad "Testaufnahme zu klein ($size Bytes)"
+			rm -f "$newest"
+		fi
+	else
+		bad "Testaufnahme wurde nicht angelegt"
+	fi
+fi
+
+echo
+if [ "$fail" -eq 0 ]; then
+	printf '\033[32m%s ok, %s Warnungen, 0 Fehler\033[0m\n' "$ok" "$warn"
+	exit 0
+else
+	printf '\033[31m%s ok, %s Warnungen, %s Fehler\033[0m\n' "$ok" "$warn" "$fail"
+	exit 1
+fi

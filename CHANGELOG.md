@@ -1,5 +1,22 @@
 # Änderungen
 
+## v1.3.0 – 14.12.2026
+
+- **Laptop-Bildschirm allein bleibt sichtbar**: Die Erkennung „nur interne Panels
+  angeschlossen" prüfte den Port mit dem Lua-Pattern `^(eDP|LVDS|DSI)%-` – Lua
+  kennt aber kein `|`. Dadurch galt eDP-1 nie als intern, die Position
+  `-1817x925` aus `monitors.lua` blieb stehen und der einzige Bildschirm lag
+  außerhalb des sichtbaren Bereichs (Fenster „verschwanden", der Wächter musste
+  ständig nachsetzen). Jetzt werden die Präfixe einzeln geprüft und der Laptop
+  allein auf `0x0` gesetzt.
+- **Funktionstest**: `rice-smoke` prüft die Alltagswerkzeuge einmal echt durch
+  (Tastenkürzel, Emoji-Liste, Darstellung, Leiste, Energieprofil, Monitorprofile,
+  Wallpaper, Sicherung, Update-Weg, kurze Testaufnahme inkl. Aufräumen).
+  `--quick` überspringt Aufnahme und Update. Im Einstellungsfenster unter
+  *System* und im rofi-Menü.
+- **Automatische Sicherung vor Updates**: `rice-update` ruft vor jedem
+  `git pull` `rice-backup` auf, sodass immer ein Stand von vorher existiert.
+
 ## v1.2.0 – 14.12.2026
 
 - **Energieprofil** in der Leiste (`rice-power-profile`): zeigt `power-profiles-daemon`
