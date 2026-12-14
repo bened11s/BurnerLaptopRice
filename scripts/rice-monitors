@@ -8,6 +8,9 @@
 #   rice-monitors delete <Name>   Profil löschen
 #   rice-monitors rearm [Output]  Output hart neu aufbauen (Bild eingefroren,
 #                                 screencopy hängt; ohne Argument: fokussiert)
+#   rice-monitors auto            aktive Outputs automatisch anordnen (ab 0,0,
+#                                 bevorzugter Modus) – rettet verrutschte
+#                                 Koordinaten, z. B. eDP-1 bei negativen Werten
 #
 # Profile liegen in $STATE/monitor-profiles.json (nicht im Repo: Anschlüsse
 # und Auflösungen sind je Rechner verschieden). Ein Profil wird nur
@@ -160,12 +163,40 @@ cmd_rearm() {
 	echo "Output neu aufgebaut: $out ($mode)"
 }
 
+cmd_auto() {
+	# Aktive Outputs wieder sauber ab 0,0 nebeneinander legen. Faellt die
+	# Anordnung auseinander (Bildschirm abgesteckt, Profil mit alten
+	# Koordinaten), landen Fenster sonst außerhalb des sichtbaren Bereichs.
+	# Eine Wildcard-Regel ("output = ''") schiebt bestehende Outputs nicht
+	# mehr, deshalb wird jeder Output einzeln gesetzt.
+	local code="" x=0 name w h scale transform disabled
+	while read -r name w h scale transform disabled; do
+		[ -n "$name" ] || continue
+		[ "$disabled" = "true" ] && continue
+		code+="hl.monitor({output=\"$name\", mode=\"preferred\", position=\"${x}x0\", scale=$scale, transform=$transform}); "
+		x=$(( x + w ))
+	done < <(hyprctl -j monitors all | jq -r '.[] | "\(.name) \(.width) \(.height) \(.scale) \(.transform) \(.disabled // false)"')
+	[ -n "$code" ] || die "keine aktiven Outputs gefunden"
+	hyprctl eval "$code" >/dev/null 2>&1 || true
+	sleep 0.8
+
+	local wp
+	wp=$(readlink -f "$STATE/current_wallpaper" 2>/dev/null || true)
+	if [ -n "$wp" ] && [ -f "$wp" ]; then
+		pgrep -x awww-daemon >/dev/null || { setsid awww-daemon >/dev/null 2>&1 & sleep 0.6; }
+		awww img --transition-type none "$wp" >/dev/null 2>&1 || true
+	fi
+	"$RICE_DIR/scripts/rice-waybar" restart >/dev/null 2>&1 || true
+	hyprctl -j monitors all | jq -r '.[] | select(.disabled|not) | "  \(.name): \(.width)x\(.height) @ \(.x),\(.y)"'
+}
+
 case "${1:-}" in
 	list) cmd_list ;;
 	save) shift; cmd_save "$@" ;;
 	apply) shift; cmd_apply "$@" ;;
 	next) cmd_next ;;
 	rearm) shift; cmd_rearm "$@" ;;
+	auto) cmd_auto ;;
 	delete) shift; cmd_delete "$@" ;;
-	*) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+	*) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

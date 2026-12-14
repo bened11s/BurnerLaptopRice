@@ -102,6 +102,16 @@ start_burner_apps() {
 			"$RICE_DIR/scripts/rice-lockguard" \
 			|| nohup "$RICE_DIR/scripts/rice-lockguard" >"$STATE/lockguard.log" 2>&1 &
 	fi
+
+	# Waechter gegen eingefrorene Monitore (Output aktiv, aber kein Bild)
+	if ! systemctl --user is-active --quiet burner-monitor-guard.service 2>/dev/null; then
+		systemd-run --user --unit=burner-monitor-guard --collect --quiet \
+			--property=Restart=always --property=RestartSec=10 \
+			--setenv=WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" \
+			--setenv=HYPRLAND_INSTANCE_SIGNATURE="${HYPRLAND_INSTANCE_SIGNATURE:-}" \
+			"$RICE_DIR/scripts/rice-monitor-guard" \
+			|| nohup "$RICE_DIR/scripts/rice-monitor-guard" >"$STATE/monitor-guard.log" 2>&1 &
+	fi
 }
 
 stop_burner_apps() {
@@ -111,7 +121,9 @@ stop_burner_apps() {
 	pkill -x blueman-applet 2>/dev/null
 	systemctl --user stop burner-idle.service >/dev/null 2>&1
 	systemctl --user stop burner-lockguard.service >/dev/null 2>&1
+	systemctl --user stop burner-monitor-guard.service >/dev/null 2>&1
 	pkill -fx ".*/rice-lockguard" 2>/dev/null
+	pkill -fx ".*/rice-monitor-guard" 2>/dev/null
 	pkill -x hypridle 2>/dev/null
 	pkill -x awww-daemon 2>/dev/null
 	sleep 0.3

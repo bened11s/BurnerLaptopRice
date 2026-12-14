@@ -684,7 +684,12 @@ class SettingsWindow(Gtk.ApplicationWindow):
                     "Bildschirm neu aufbauen",
                     "Für eingefrorene oder schwarze Ausgänge",
                     pill("Neu aufbauen", lambda: self.action(f"{script('rice-monitors')} rearm", "Bildschirm neu aufgebaut")),
-                )
+                ),
+                card_row(
+                    "Anordnung zurücksetzen",
+                    "Aktive Bildschirme neu ab 0,0 nebeneinander legen",
+                    pill("Zurücksetzen", lambda: self.action(f"{script('rice-monitors')} auto", "Anordnung zurückgesetzt")),
+                ),
             ),
         )
 
@@ -713,6 +718,8 @@ class SettingsWindow(Gtk.ApplicationWindow):
                          pill("Öffnen", lambda: self.action(f"{script('rice-settings')} emoji", "Emoji-Auswahl geöffnet", refresh=False))),
                 card_row("Tastenkürzel", "Alle Belegungen ansehen",
                          pill("Ansehen", lambda: self.action(f"{script('rice-settings')} keybinds", "Tastenkürzel geöffnet", refresh=False))),
+                card_row("Selbsttest", "Abhängigkeiten, Dienste, Bildschirme prüfen",
+                         pill("Prüfen", lambda: self.action(f"kitty -e {script('rice-doctor')}", "Selbsttest geöffnet", refresh=False))),
             ),
             group("Dateien"),
             card(

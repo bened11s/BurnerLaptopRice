@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  rice-doctor – Selbsttest der BurnerLaptopRice
+#
+#  Prueft Abhaengigkeiten, Config, Dienste, Bildschirme, Wallpaper und
+#  Keybinds und sagt am Ende, ob alles laeuft. Rueckgabewert 1, wenn etwas
+#  fehlt (praktisch fuer Skripte).
+#
+#    rice-doctor          Bericht im Terminal
+#    rice-doctor --quiet  nur Zaehler
+# ===========================================================================
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+STATE="$HOME/.local/state/burner-rice"
+CONF="$RICE_DIR/config/hypr/hyprland.lua"
+QUIET=""
+[ "${1:-}" = "--quiet" ] && QUIET=1
+
+ok=0; bad=0; warn=0
+green=$'\e[32m'; red=$'\e[31m'; yellow=$'\e[33m'; dim=$'\e[2m'; off=$'\e[0m'
+
+say_ok()   { ok=$((ok+1));   [ -n "$QUIET" ] || printf '  %s✓%s %s\n' "$green" "$off" "$*"; }
+say_bad()  { bad=$((bad+1)); [ -n "$QUIET" ] || printf '  %s✗%s %s\n' "$red" "$off" "$*"; }
+say_warn() { warn=$((warn+1)); [ -n "$QUIET" ] || printf '  %s!%s %s\n' "$yellow" "$off" "$*"; }
+section()     { [ -n "$QUIET" ] || printf '\n%s%s%s\n' "$dim" "$*" "$off"; }
+
+section "Abhängigkeiten"
+for b in hyprland waybar mako matugen awww rofi kitty hyprlock hypridle grim slurp; do
+	if command -v "$b" >/dev/null 2>&1; then say_ok "$b"
+	else say_bad "$b fehlt"; fi
+done
+for m in gi; do
+	python3 -c "import $m" >/dev/null 2>&1 && say_ok "python3 + $m (GTK-Fenster)" || say_warn "python3-$m fehlt – rofi-Menü als Rückfall"
+done
+
+section "Konfiguration"
+if code=$("${HYPRLAND:-Hyprland}" --verify-config -c "$CONF" 2>&1 | tail -n1); then
+	case $code in
+		*"config ok"*) say_ok "hyprland.lua: config ok" ;;
+		*) say_bad "hyprland.lua: $code" ;;
+	esac
+else
+	say_bad "hyprland.lua liess sich nicht prüfen"
+fi
+if [ -f "$STATE/active" ]; then say_ok "Umschaltung: BurnerLaptopRice aktiv (Flagdatei)"
+else say_warn "Umschaltung: Haupt-Rice aktiv"; fi
+say_ok "Keybinds geladen: $(hyprctl -j binds 2>/dev/null | jq 'length')"
+
+section "Dienste"
+for u in burner-idle burner-lockguard burner-monitor-guard; do
+	if systemctl --user is-active --quiet "$u.service" 2>/dev/null; then say_ok "$u läuft"
+	else say_warn "$u ist nicht aktiv"; fi
+done
+for p in waybar mako awww-daemon; do
+	if pgrep -x "$p" >/dev/null 2>&1; then say_ok "$p läuft"
+	else say_bad "$p läuft nicht"; fi
+done
+
+section "Bildschirme"
+while read -r name mode; do
+	[ -n "$name" ] || continue
+	if timeout 6 grim -o "$name" -t ppm - >/dev/null 2>&1; then say_ok "$name liefert Bild ($mode)"
+	else say_bad "$name liefert kein Bild (rice-monitors rearm $name)"; fi
+done < <(hyprctl -j monitors 2>/dev/null | jq -r '.[] | select(.disabled | not) | "\(.name) \(.width)x\(.height)@\(.refreshRate|floor)"')
+
+section "Wallpaper und Farben"
+if [ -f "$STATE/current_wallpaper" ]; then
+	img=$(readlink -f "$STATE/current_wallpaper")
+	if [ -f "$img" ]; then say_ok "Wallpaper: $(basename "$img")"
+	else say_bad "Wallpaper-Symlink zeigt ins Leere: $img"; fi
+else say_warn "kein Wallpaper gesetzt (rice-wall)"; fi
+if [ -f "$RICE_DIR/config/hypr/colors.lua" ]; then say_ok "Farben erzeugt: colors.lua"
+else say_warn "colors.lua fehlt (rice-wall --restore)"; fi
+if [ -f "$HOME/.config/gtk-3.0/burner-colors.css" ]; then say_ok "GTK-Farben aktiv"
+else say_warn "GTK-Farben aus (im Fenster unter Aussehen einschaltbar)"; fi
+
+section "Installation"
+if [ -d "$HOME/.local/share/burner-rice" ]; then say_ok "installiert: ~/.local/share/burner-rice ($(du -sh "$HOME/.local/share/burner-rice" | cut -f1))"
+else say_bad "nicht installiert (./install.sh)"; fi
+miss=$(for f in rice-switch rice-wall rice-settings rice-settings-gui rice-monitors; do
+	[ -L "$HOME/.local/bin/$f" ] || echo "$f"
+done)
+if [ -z "$miss" ]; then say_ok "Befehle in ~/.local/bin verlinkt"
+else say_bad "nicht verlinkt: $miss"; fi
+
+if [ -n "$QUIET" ]; then
+	printf '%d ok, %d warnungen, %d fehler\n' "$ok" "$warn" "$bad"
+else
+	printf '\n%s%d ok%s · %s%d Warnungen%s · %s%d Fehler%s\n' \
+		"$green" "$ok" "$off" "$yellow" "$warn" "$off" "$red" "$bad" "$off"
+fi
+
+[ "$bad" -eq 0 ] || exit 1

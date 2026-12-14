@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  rice-monitor-guard – merkt, wenn ein Monitor einfriert, und baut ihn neu auf
+#
+#  Symptom: Hyprland meldet den Output als aktiv (dpms an, disabled false),
+#  aber er liefert kein Bild mehr; grim bekommt keinen Frame (haengt) und der
+#  Bildschirm zeigt ein Standbild. Ursache ist meist ein Modus-/Rotations-
+#  wechsel oder ein Treiber-Hickser. Heilung: Output aus- und wieder
+#  einschalten (rice-monitors rearm).
+#
+#  Der Guard prueft alle 20 s alle aktiven Outputs. Erst zwei Fehlversuche
+#  in Folge gelten als eingefroren (kein Neuaufbau bei kurzen Aussetzern).
+#  Gesteuert von rice-switch ueber die transiente Unit burner-monitor-guard.
+# ===========================================================================
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+STATE="$HOME/.local/state/burner-rice"
+INTERVAL="${INTERVAL:-20}"
+TIMEOUT="${TIMEOUT:-5}"
+LOG="$STATE/monitor-guard.log"
+
+mkdir -p "$STATE"
+
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG"; }
+
+# Bildet der Output noch? grim muss innerhalb weniger Sekunden einen Frame
+# liefern, sonst gilt der Output als tot.
+alive() {
+	timeout "$TIMEOUT" grim -o "$1" -t ppm - >/dev/null 2>&1
+}
+
+log "gestartet (Intervall ${INTERVAL}s, Timeout ${TIMEOUT}s)"
+
+declare -A misses
+
+while :; do
+	# Rettungsanker: negative Koordinaten heißen, die Anordnung ist verrutscht
+	# (Fenster landen dann außerhalb des sichtbaren Bereichs).
+	if [ "$(hyprctl -j monitors 2>/dev/null | jq '[.[] | select(.disabled | not) | select(.x < 0 or .y < 0)] | length' 2>/dev/null || echo 0)" != "0" ]; then
+		log "Anordnung verrutscht – setze Outputs auf automatisch"
+		timeout 30 "$RICE_DIR/scripts/rice-monitors" auto >>"$LOG" 2>&1 || true
+		sleep 2
+	fi
+
+	monitors=$(hyprctl -j monitors 2>/dev/null | jq -r '.[] | select(.disabled | not) | .name' 2>/dev/null)
+
+	for m in $monitors; do
+		[ -n "$m" ] || continue
+
+		if alive "$m"; then
+			misses["$m"]=0
+			continue
+		fi
+
+		misses["$m"]=$(( ${misses["$m"]:-0} + 1 ))
+		log "$m liefert kein Bild (Versuch ${misses["$m"]})"
+
+		if [ "${misses["$m"]}" -lt 2 ]; then
+			continue
+		fi
+
+		log "$m wird neu aufgebaut"
+		if timeout 30 "$RICE_DIR/scripts/rice-monitors" rearm "$m" >>"$LOG" 2>&1; then
+			misses["$m"]=0
+			log "$m neu aufgebaut"
+			notify-send -a Rice -u low "Bildschirm neu aufgebaut" "$m lieferte kein Bild und wurde neu gestartet."
+		else
+			log "Neuaufbau von $m fehlgeschlagen"
+		fi
+		sleep 3
+	done
+
+	sleep "$INTERVAL"
+done

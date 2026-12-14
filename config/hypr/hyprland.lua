@@ -49,16 +49,102 @@ hl.env("XDG_SESSION_DESKTOP", "Hyprland")
 -- generische Regel: bevorzugte Auflösung, automatisch angeordnet.
 local mon_setup = (os.getenv("HOME") or "") .. "/.config/hypr/monitor-setup.lua"
 local mon_ok, mon_mod = pcall(dofile, mon_setup)
-if mon_ok and type(mon_mod) == "table" and mon_mod.apply then
-	mon_mod.apply()
-else
-	hl.monitor({
-		output = "",
-		mode = "preferred",
-		position = "auto",
-		scale = 1,
-	})
+local has_mon_setup = mon_ok and type(mon_mod) == "table" and type(mon_mod.apply) == "function"
+
+-- Verbundene DRM-Ausgaenge lesen: interne Panels (eDP/LVDS/DSI) von externen
+-- Bildschirmen unterscheiden. Bei Fehler bleibt der bisherige Monitor-Plan.
+local function read_drm_connectors()
+	local internal, external = {}, {}
+	local pipe = io.popen([[for f in /sys/class/drm/card*-*/status; do
+		[ -r "$f" ] && printf '%s %s\n' "$f" "$(cat "$f")"
+	done 2>/dev/null]])
+	if not pipe then return internal, external, false end
+	for line in pipe:lines() do
+		local path, status = line:match("^(%S+)%s+(%S+)$")
+		if status == "connected" and path then
+			local port = path:match("/([^/]+)/status$") or ""
+			port = port:gsub("^card%d+%-", "")
+			if port:match("^(eDP|LVDS|DSI)%-") then
+				internal[#internal + 1] = port
+			elseif port ~= "" and not port:match("^Writeback") then
+				external[#external + 1] = port
+			end
+		end
+	end
+	pipe:close()
+	return internal, external, true
 end
+
+local function apply_monitors()
+	if not has_mon_setup then
+		hl.monitor({
+			output = "",
+			mode = "preferred",
+			position = "auto",
+			scale = 1,
+		})
+		return
+	end
+
+	local internal, external, scanned = read_drm_connectors()
+	if scanned and #internal > 0 and #external == 0 then
+		-- monitors.lua kommt von der Haupt-Rice und kann ein Docked-Profil mit
+		-- disabled=true fuer den Laptop-Bildschirm enthalten. Ohne externen
+		-- Monitor wuerde dann der letzte echte Output ausgehen und Hyprland nur
+		-- noch einen Headless-FALLBACK anlegen. Deshalb interne Panels hier
+		-- zwangsweise aktiv lassen (inkl. Ersatzwerten, falls Felder fehlen).
+		local desc_to_port = {}
+		local ok_mons, mons = pcall(hl.get_monitors, { all = true })
+		if ok_mons and type(mons) == "table" then
+			for _, mon in ipairs(mons) do
+				local ok_fields, name, desc = pcall(function() return mon.name, mon.description end)
+				if ok_fields and name and desc then desc_to_port[desc] = name end
+			end
+		end
+
+		for _, m in ipairs(mon_mod.list or {}) do
+			if type(m) == "table" and type(m.output) == "string" then
+				local port = m.output
+				if port:sub(1, 5) == "desc:" then
+					port = desc_to_port[port:sub(6)] or port
+				end
+				for _, p in ipairs(internal) do
+					if port == p then
+						m.output = p
+						if m.disabled == true then
+							m.disabled = false
+							m.mode = m.mode or "preferred"
+							m.position = m.position or "auto"
+							m.scale = m.scale or 1
+						end
+						break
+					end
+				end
+			end
+		end
+
+		mon_mod.apply()
+		-- Falls die interne Regel nur per desc:... vorlag und live nicht griff,
+		-- den tatsaechlichen Portnamen zusaetzlich explizit aktivieren.
+		for _, p in ipairs(internal) do
+			local covered = false
+			for _, m in ipairs(mon_mod.list or {}) do
+				if type(m) == "table" and m.output == p then covered = true break end
+			end
+			if not covered then
+				hl.monitor({ output = p, disabled = false, mode = "preferred", position = "auto", scale = 1 })
+			end
+		end
+	else
+		mon_mod.apply()
+	end
+end
+
+apply_monitors()
+
+-- Externen Bildschirm im Betrieb abgesteckt: Regel erneut anwenden, damit der
+-- Laptop nicht mit deaktiviertem Panel und Headless-FALLBACK zurueckbleibt.
+hl.on("monitor.removed", apply_monitors)
 
 -- ---------------------------------------------------------------------------
 -- Look & Feel

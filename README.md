@@ -2,9 +2,9 @@
 
 Minimalistische, wallpaper-getriebene Hyprland-Rice für meinen HP Pavilion
 
-| Sperrbildschirm | Leiste |
-|---|---|
-| ![Hyprlock](docs/lock.jpg) | ![Waybar](docs/bar.png) |
+| Sperrbildschirm | Leiste | Einstellungen |
+| --- | --- | --- |
+| ![Hyprlock](docs/lock.jpg) | ![Waybar](docs/bar.png) | ![Einstellungen](docs/settings.jpg) |
 
 Statt Wayland-Config-Dateien (`.conf`) läuft alles über die **Lua-Config von
 Hyprland 0.57+**.
@@ -35,6 +35,8 @@ Hyprland 0.57+**.
 | **Einstellungen** | GTK-Fenster (`SUPER + SHIFT + G`): Seitenleiste mit Suche, Karten mit Schaltern und Reglern – Wallpaper, Darstellung, Leiste, Benachrichtigungen, Monitore, System, Sitzung |
 | **Darstellung** | Rundung, Deckkraft, Schriftgröße/-stärke der Leiste – `rice-appearance`, schreibt `waybar/style.css` aus `style.css.in` |
 | **Leiste** | Module einzeln an/aus (CPU/GPU/RAM, Medien, Tray, Glocke, 12-h-Uhr) – `rice-bar`, Zustand in `$STATE/bar.json` |
+| **Wächter** | `burner-monitor-guard` prüft alle 20 s, ob jeder Bildschirm noch ein Bild liefert, und baut eingefrorene Outputs automatisch neu auf |
+| **Selbsttest** | `rice-doctor` prüft Abhängigkeiten, Config, Dienste, Bildschirme, Wallpaper und Befehle; im Einstellungsfenster unter System |
 
 ## Installation
 
@@ -91,6 +93,25 @@ Wallpaper-Quellen: `wallpapers/`, `~/Pictures/wallpapers`,
 `~/Pictures/Wallpapers/Wallhaven`.
 
 Das Standard-Wallpaper (`wallpapers/default.jpg`) ist das aus dem Video.
+
+## Wenn etwas klemmt
+
+```bash
+rice-doctor            # Selbsttest: Abhängigkeiten, Config, Dienste, Bildschirme
+rice-monitors rearm    # ein Bildschirm steht, liefert aber kein Bild
+rice-monitors auto     # Anordnung ist verrutscht (Fenster außerhalb des Bildes)
+rice-switch --reload   # Config neu laden, ohne umzuschalten
+```
+
+Der Wächter `burner-monitor-guard` (systemd-User-Unit, startet mit der Rice)
+prüft alle 20 Sekunden, ob jeder aktive Bildschirm noch Bilder liefert. Bleibt
+ein Output zweimal stumm, baut er ihn automatisch neu auf; sind die
+Koordinaten negativ (verrutschte Anordnung), legt er alle Bildschirme wieder
+ab 0,0 nebeneinander. Das deckt den Fall ab, dass ein Monitor „an" ist, aber
+nur noch ein Standbild zeigt.
+
+Denselben Selbsttest gibt es im Einstellungsfenster unter **System →
+Selbsttest**.
 
 ## Wichtigste Keybinds
 
