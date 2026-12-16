@@ -285,9 +285,3 @@ bleiben.
   Bluetooth hat sein eigenes rofi-Menü
   (`SUPER + B`) – `blueman-applet` wird bewusst nicht gestartet, damit kein
   zweites BT-Symbol im Tray steht. WLAN ebenfalls per Menü (`SUPER + ALT + N`).
-
-## Herkunft
-
-Idee/Stil: [binnewbs/arch-hyprland](https://github.com/binnewbs) (Video oben).
-Die Farb-Pipeline (matugen), waybar-Pillen und die Uhr im Lockscreen sind
-bewusst daran angelehnt; die Hyprland-Config ist eine Neuimplementierung in Lua.
