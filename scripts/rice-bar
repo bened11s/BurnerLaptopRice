@@ -21,6 +21,11 @@ DEFAULTS = {
     "notify": True,    # Glocke
     "power": True,     # Energieprofil
     "clock12": False,
+    "notch": True,
+    "island_workspaces": True,
+    "island_clock": True,
+    "island_seconds": False,
+    "workspace_count": 5,
 }
 
 SEP = "custom/sep"
@@ -55,12 +60,16 @@ def workspace_groups():
     return [(m.get("name", ""), i * 10) for i, m in enumerate(active) if m.get("name")]
 
 
-def workspace_module():
+def workspace_module(count=5):
     """Waybar-Modul für Workspaces pro Monitor: jeder Monitor zeigt seine
-    eigenen fuenf Plaetze (offset+1..+5) als Kanji 一..五, unabhaengig davon,
+    eigenen Plaetze (offset+1..+count) als Kanji 一..五, unabhaengig davon,
     welche globalen IDs Hyprland fuer die Gruppen vergibt."""
+    try:
+        count = max(1, min(10, int(count)))
+    except (TypeError, ValueError):
+        count = 5
     icons = {str(n): KANJI[(n - 1) % 10] for n in range(1, 101)}
-    persistent = {out: [str(off + i) for i in range(1, 6)] for out, off in workspace_groups()}
+    persistent = {out: [str(off + i) for i in range(1, count + 1)] for out, off in workspace_groups()}
     return {
         "disable-scroll": True,
         "show-special": False,
@@ -133,7 +142,14 @@ def arrays(d):
         left += ["cpu", "custom/gpu", "memory", SEP]
     if d["tray"]:
         left += ["tray"]
-    center = ["hyprland/workspaces#kanji", SEP, "clock"]
+    center = []
+    if d.get("notch", True):
+        if d.get("island_workspaces", True):
+            center.append("hyprland/workspaces#kanji")
+        if d.get("island_clock", True):
+            if center:
+                center.append(SEP)
+            center.append("clock")
     right = []
     if d["media"]:
         right += ["mpris", SEP]
@@ -157,9 +173,13 @@ def render(d):
     text = re.sub(r'"modules-left":\s*\[[^\]]*\]', f'"modules-left": {fmt(left)}', text, count=1)
     text = re.sub(r'"modules-center":\s*\[[^\]]*\]', f'"modules-center": {fmt(center)}', text, count=1)
     text = re.sub(r'"modules-right":\s*\[[^\]]*\]', f'"modules-right": {fmt(right)}', text, count=1)
-    clock = "󰥔 {:%I:%M %p}" if d["clock12"] else "󰥔 {:%H:%M}"
+    seconds = d.get("island_seconds", False)
+    if d["clock12"]:
+        clock = "󰥔 {:%I:%M:%S %p}" if seconds else "󰥔 {:%I:%M %p}"
+    else:
+        clock = "󰥔 {:%H:%M:%S}" if seconds else "󰥔 {:%H:%M}"
     text = re.sub(r'("clock":\s*\{[^}]*?"format":\s*")[^"]*(")', lambda m: m.group(1) + clock + m.group(2), text, count=1)
-    text = replace_module(text, "hyprland/workspaces#kanji", workspace_module())
+    text = replace_module(text, "hyprland/workspaces#kanji", workspace_module(d.get("workspace_count", 5)))
     with open(WAYBAR, "w") as fh:
         fh.write(text)
     reload_bar()
@@ -182,18 +202,27 @@ def main():
         key = sys.argv[2]
         if key not in DEFAULTS:
             sys.exit(f"unbekannt: {key}")
+        if not isinstance(DEFAULTS[key], bool):
+            sys.exit(f"{key} erwartet einen Wert")
         d[key] = not d[key]
         save(d)
         render(d)
         print(f"{key}: {'an' if d[key] else 'aus'}")
     elif cmd == "set" and len(sys.argv) > 3:
-        key, val = sys.argv[2], sys.argv[3].lower() in ("1", "on", "an", "true", "yes")
+        key, raw = sys.argv[2], sys.argv[3]
         if key not in DEFAULTS:
             sys.exit(f"unbekannt: {key}")
+        if key == "workspace_count":
+            try:
+                val = max(1, min(10, int(raw)))
+            except ValueError:
+                sys.exit("workspace_count: Zahl 1-10 erwartet")
+        else:
+            val = raw.lower() in ("1", "on", "an", "true", "yes")
         d[key] = val
         save(d)
         render(d)
-        print(f"{key}: {'an' if val else 'aus'}")
+        print(f"{key}: {val}")
     elif cmd == "reset":
         save(dict(DEFAULTS))
         render(load())

@@ -78,14 +78,17 @@ start_burner_apps() {
 	pkill -x nm-applet 2>/dev/null || true
 	pkill -x blueman-applet 2>/dev/null || true
 
-	# Idle-Daemon unter systemd, damit ein Absturz automatisch neu startet
+	# Idle-Daemon unter systemd, damit ein Absturz automatisch neu startet.
+	# Eigene Zeiten aus den Einstellungen stehen in $STATE/idle.conf.
+	local idle_conf="$RICE_DIR/config/hypr/hypridle.conf"
+	[ -f "$STATE/idle.conf" ] && idle_conf="$STATE/idle.conf"
 	if ! systemctl --user is-active --quiet burner-idle.service 2>/dev/null; then
 		systemd-run --user --unit=burner-idle --collect --quiet \
 			--property=Restart=always --property=RestartSec=3 \
 			--setenv=WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" \
 			--setenv=HYPRLAND_INSTANCE_SIGNATURE="${HYPRLAND_INSTANCE_SIGNATURE:-}" \
-			hypridle -c "$RICE_DIR/config/hypr/hypridle.conf" \
-			|| nohup hypridle -c "$RICE_DIR/config/hypr/hypridle.conf" >"$STATE/hypridle.log" 2>&1 &
+			hypridle -c "$idle_conf" \
+			|| nohup hypridle -c "$idle_conf" >"$STATE/hypridle.log" 2>&1 &
 	fi
 
 	# Clipboard-Verlauf mitschreiben (laeuft auch nach dem Rueckwechsel weiter)

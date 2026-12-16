@@ -405,6 +405,45 @@ dofile(DIR .. "/rules.lua")
 dofile(DIR .. "/keybinds.lua")
 
 -- ---------------------------------------------------------------------------
+-- Einstellungen aus dem Einstellungsfenster (optional)
+--------------------------------------------------------------------------------
+-- Zusatz-Keybinds (Tastatur-Seite) und Overrides/Regeln/Autostart
+-- (Fenster-, Maus-, Workspace-Seite) liegen im State-Ordner und werden
+-- bei jedem Reload neu angewandt.
+local USER_STATE = os.getenv("HOME") .. "/.local/state/burner-rice"
+
+local function load_optional(path)
+	local fh = io.open(path, "r")
+	if not fh then return nil end
+	fh:close()
+	local ok, result = pcall(dofile, path)
+	if ok and type(result) == "table" then return result end
+	return nil
+end
+
+local custom_binds = load_optional(USER_STATE .. "/custom-keybinds.lua")
+if custom_binds then
+	for _, item in ipairs(custom_binds) do
+		if type(item) == "table" and type(item.keys) == "string" and type(item.cmd) == "string" then
+			pcall(hl.unbind, item.keys)
+			pcall(hl.bind, item.keys, hl.dsp.exec_cmd(item.cmd))
+		end
+	end
+end
+
+local user_overrides = load_optional(USER_STATE .. "/overrides.lua")
+if user_overrides then
+	if type(user_overrides.config) == "table" then
+		pcall(hl.config, user_overrides.config)
+	end
+	if type(user_overrides.window_rules) == "table" then
+		for _, rule in ipairs(user_overrides.window_rules) do
+			if type(rule) == "table" then pcall(hl.window_rule, rule) end
+		end
+	end
+end
+
+-- ---------------------------------------------------------------------------
 -- Session/Portale (beim Start; die Haupt-Config endet vor ihrem eigenen Block,
 -- wenn die Burner-Rice aktiv ist)
 -- ---------------------------------------------------------------------------
@@ -412,4 +451,9 @@ hl.on("hyprland.start", function()
 	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY "
 		.. "XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE "
 		.. "&& systemctl --user start hyprland-session.target")
+	if user_overrides and type(user_overrides.autostart) == "table" then
+		for _, cmd in ipairs(user_overrides.autostart) do
+			if type(cmd) == "string" and cmd ~= "" then hl.exec_cmd(cmd) end
+		end
+	end
 end)

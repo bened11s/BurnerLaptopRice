@@ -32,7 +32,7 @@ Hyprland 0.57+**.
 | **Emoji** | Picker aus der Unicode-Datenbank (`SUPER + Period`), Auswahl in der Zwischenablage |
 | **Tastenkürzel** | durchsuchbare Übersicht der aktiven Binds (`SUPER + K`) |
 | **Monitore** | Anordnung im Fenster ändern (Monitore per Drag & Drop verschieben, Drehung, Skalierung, Ein/Aus – wirkt sofort), Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
-| **Einstellungen** | GTK-Fenster (`SUPER + SHIFT + G`): Seitenleiste mit Suche, Karten mit Schaltern und Reglern – Wallpaper, Darstellung, Leiste, Benachrichtigungen, Monitore, System, Sitzung |
+| **Einstellungen** | GTK-Fenster (`SUPER + SHIFT + G`): Seitenleiste mit Suche, Karten mit Schaltern und Reglern – Aussehen (Wallpaper-Bibliothek, Theme, Konto), Dynamic Island/Notch, Darstellung, Leiste, Quick Settings, Benachrichtigungen, Audio, Netzwerk, Bluetooth, Akku, Energie, Fenster, Workspaces, Maus & Touchpad, Tastatur & Tastenkürzel, Autostart, Sperre & Standby, Monitore, Backup & Restore, Systeminfo, Sprache, Plugins, Über, System, Sitzung |
 | **Darstellung** | Rundung, Deckkraft, Schriftgröße/-stärke der Leiste – `rice-appearance`, schreibt `waybar/style.css` aus `style.css.in` |
 | **Leiste** | Module einzeln an/aus (CPU/GPU/RAM, Medien, Tray, Glocke, 12-h-Uhr) – `rice-bar`, Zustand in `$STATE/bar.json` |
 | **Wächter** | `burner-monitor-guard` prüft alle 20 s, ob jeder Bildschirm noch ein Bild liefert, und baut eingefrorene Outputs automatisch neu auf |

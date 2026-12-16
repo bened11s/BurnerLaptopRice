@@ -121,7 +121,16 @@ else
 		return 0
 	}
 
-	if overlay_shot "$([ "$edit" = "yes" ] && echo edit || echo copy)"; then
+	# Plugin-Schalter aus den Einstellungen (Screenshot-Overlay an/aus).
+	plugin_overlay=1
+	if [ -f "$HOME/.local/state/burner-rice/plugins.json" ] &&
+		grep -Eq '"screenshot_overlay"[[:space:]]*:[[:space:]]*false' \
+			"$HOME/.local/state/burner-rice/plugins.json"; then
+		plugin_overlay=0
+	fi
+
+	if [ "$plugin_overlay" = 1 ] &&
+		overlay_shot "$([ "$edit" = "yes" ] && echo edit || echo copy)"; then
 		exit 0
 	fi
 

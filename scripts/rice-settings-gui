@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -444,13 +445,29 @@ def chip_row(title: str, subtitle: str, options, active: str, on_pick, enabled: 
 # Fenster
 # --------------------------------------------------------------------------- #
 PAGES = [
-    ("aussehen", "Aussehen", "Wallpaper, Theme, Farben, GTK", "preferences-desktop-wallpaper-symbolic"),
+    ("aussehen", "Aussehen", "Wallpaper, Theme, Farben, Konto", "preferences-desktop-wallpaper-symbolic"),
+    ("island", "Dynamic Island", "Notch und Bestandteile", "preferences-desktop-notification-symbolic"),
     ("darstellung", "Darstellung", "Rundung, Deckkraft, Schrift", "applications-graphics-symbolic"),
     ("leiste", "Leiste", "Module und Uhrzeit", "video-display-symbolic"),
+    ("quick", "Quick Settings", "Schnellzugriffe", "emblem-system-symbolic"),
+    ("benachrichtigungen", "Benachrichtigungen", "Stumm, Verlauf", "notifications-symbolic"),
+    ("audio", "Audio", "Ausgabe, Mikrofon, App-Lautstärke", "audio-volume-high-symbolic"),
     ("netzwerk", "Netzwerk", "WLAN, Verbindungen", "network-wireless-symbolic"),
     ("bluetooth", "Bluetooth", "Geräte, Kopplung", "bluetooth-symbolic"),
-    ("benachrichtigungen", "Benachrichtigungen", "Stumm, Verlauf", "notifications-symbolic"),
-    ("monitore", "Monitore", "Profile, Neuaufbau", "video-display-symbolic"),
+    ("battery", "Akku", "Kapazität, Profil, Gesundheit", "battery-good-symbolic"),
+    ("power", "Energie", "Abschaltzeiten, Sparmodus, Zuklappen", "battery-saver-symbolic"),
+    ("windows", "Fenster", "Gaps, Rahmen, Rundung, Blur", "window-new-symbolic"),
+    ("workspace", "Workspaces", "Anzahl, Verhalten, Animationen, Regeln", "view-grid-symbolic"),
+    ("mouse", "Maus & Touchpad", "Geschwindigkeit, Scroll, Gesten", "input-mouse-symbolic"),
+    ("keyboard", "Tastatur", "Layout, Tastenkürzel", "input-keyboard-symbolic"),
+    ("autostart", "Autostart", "Programme beim Start", "system-run-symbolic"),
+    ("lock", "Sperre & Standby", "Sperrbildschirm, Ruhezeiten", "system-lock-screen-symbolic"),
+    ("monitore", "Monitore", "Profile, Auflösung, Anordnung", "video-display-symbolic"),
+    ("backup", "Backup & Restore", "Sichern, wiederherstellen, Export", "document-save-symbolic"),
+    ("sysinfo", "Systeminfo", "CPU, GPU, RAM, Sensoren", "utilities-system-monitor-symbolic"),
+    ("language", "Sprache", "Sprache und Tastaturlayout", "preferences-desktop-locale-symbolic"),
+    ("plugins", "Plugins", "Funktionen aktivieren/deaktivieren", "application-x-addon-symbolic"),
+    ("about", "Über", "Version, Updates, Links", "help-about-symbolic"),
     ("system", "System", "Idle, Aufnahme, Dateien", "emblem-system-symbolic"),
     ("sitzung", "Sitzung", "Sperren, Abmelden, Rice", "system-shutdown-symbolic"),
 ]
@@ -512,12 +529,28 @@ class SettingsWindow(Gtk.ApplicationWindow):
 
         self.builders = {
             "aussehen": self.page_aussehen,
+            "island": self.page_island,
             "darstellung": self.page_darstellung,
             "leiste": self.page_leiste,
+            "quick": self.page_quick,
+            "benachrichtigungen": self.page_benachrichtigungen,
+            "audio": self.page_audio,
             "netzwerk": self.page_netzwerk,
             "bluetooth": self.page_bluetooth,
-            "benachrichtigungen": self.page_benachrichtigungen,
+            "battery": self.page_battery,
+            "power": self.page_power,
+            "windows": self.page_windows,
+            "workspace": self.page_workspace,
+            "mouse": self.page_mouse,
+            "keyboard": self.page_keyboard,
+            "autostart": self.page_autostart,
+            "lock": self.page_lock,
             "monitore": self.page_monitore,
+            "backup": self.page_backup,
+            "sysinfo": self.page_sysinfo,
+            "language": self.page_language,
+            "plugins": self.page_plugins,
+            "about": self.page_about,
             "system": self.page_system,
             "sitzung": self.page_sitzung,
         }
@@ -904,14 +937,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
                     pick_global_variant,
                 ),
             ),
-            group("Wallhaven"),
-            card(
-                card_row(
-                    "Wallhaven",
-                    "Suchen mit Vorschau auf dem Desktop, herunterladen oder als Wallpaper setzen",
-                    wh_box,
-                ),
-            ),
+            *self.wallhaven_widgets(),
             group("Farben"),
             card(
                 card_row("GTK-Farben", "Wallpaper-Palette auf GTK-Apps anwenden", gtk_switch),
@@ -921,6 +947,10 @@ class SettingsWindow(Gtk.ApplicationWindow):
                     pill("Neu erzeugen", lambda: self.action(f"{script('rice-settings')} colors-regen", "Farben neu berechnet")),
                 ),
             ),
+            group("Wallpaper-Bibliothek"),
+            card(*self.wallpaper_library_rows()),
+            group("Konto"),
+            card(*self.account_rows()),
         )
 
     # -- Darstellung -------------------------------------------------------- #
@@ -1011,7 +1041,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
             card(
                 toggle("stats", "Systemwerte", "CPU, GPU und RAM anzeigen"),
                 toggle("tray", "Tray", "Symbole laufender Programme"),
-                toggle("power", "Energieprofil", "Auslastung, Ausgewogen, Stromsparen (Klick wechselt)"),
+                toggle("power", "Energieprofil", "Profil-Symbol in der Leiste (Akku: Stromsparen, Netz: Auslastung)"),
             ),
             group("Mitte"),
             card(
@@ -1682,6 +1712,1075 @@ class SettingsWindow(Gtk.ApplicationWindow):
                          pill("Wechseln", lambda: self.action(f"{script('rice-switch')} main", "Haupt-Rice aktiv", refresh=False), "pill danger")),
             ),
         )
+
+
+
+    # -- Aussehen: zusätzliche Bausteine ----------------------------------- #
+    def wallhaven_widgets(self):
+        if not plugin_on("wallhaven"):
+            return []
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        box.append(pill("Öffnen", lambda: self.action(f"{script('rice-wallhaven')}", "Wallhaven geöffnet"), accent=True))
+        box.append(pill("Zufall", lambda: self.action(f"{script('rice-wall')} --wallhaven", "Zufallsbild von Wallhaven gesetzt")))
+        return [
+            group("Wallhaven"),
+            card(card_row("Wallhaven", "Suchen mit Vorschau auf dem Desktop, herunterladen oder als Wallpaper setzen", box)),
+        ]
+
+    def wallpaper_library_rows(self):
+        root = os.path.join(HOME, "Pictures", "Wallpapers")
+        files = []
+        for base, _dirs, names in os.walk(root):
+            for n in names:
+                if n.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+                    p = os.path.join(base, n)
+                    try:
+                        files.append((os.path.getmtime(p), p))
+                    except OSError:
+                        pass
+        files.sort(reverse=True)
+        if not files:
+            return [card_row("Keine Wallpapers gefunden", root, None)]
+        rows = []
+        for _mt, p in files[:12]:
+            rel = os.path.relpath(p, root)
+            rows.append(card_row(os.path.basename(p), rel,
+                                 pill("Setzen", lambda path=p: self.action(
+                                     f"{script('rice-wall')} {shq(path)}", f"Wallpaper: {os.path.basename(path)}"))))
+        return rows
+
+    def account_rows(self):
+        user = os.environ.get("USER") or out("id -un") or "?"
+        host = out("hostname 2>/dev/null") or os.uname().nodename
+        home = HOME
+        shell = os.environ.get("SHELL") or "/bin/bash"
+        full = ""
+        try:
+            for line in open("/etc/passwd"):
+                parts = line.rstrip("\n").split(":")
+                if len(parts) >= 7 and parts[0] == user:
+                    full = parts[4].split(",")[0]
+                    home = home or parts[5]
+                    shell = parts[6]
+                    break
+        except OSError:
+            pass
+        return [
+            card_row("Benutzer", f"{full} ({user})" if full else user, None),
+            card_row("Hostname", host, None),
+            card_row("Heimatordner", home, None),
+            card_row("Shell", shell, None),
+        ]
+
+    # -- Dynamic Island / Notch --------------------------------------------- #
+    def page_island(self):
+        bar = load_json("bar.json", BAR_DEFAULT)
+        def bar_switch(key, title, subtitle, default=True):
+            return self._toggle_switch(
+                bool(bar.get(key, default)),
+                f"{script('rice-bar')} set {key} on",
+                f"{script('rice-bar')} set {key} off",
+                f"{title} an", f"{title} aus", refresh=True)
+        return page_body(
+            text_label("Dynamic Island", "page-title"),
+            text_label("Cinder nutzt die Mitte der Waybar als Notch: Workspaces und Uhr in einer Karte. "
+                       "Hier stellst du ein, ob die Notch sichtbar ist und was sie enthält.", "row-sub"),
+            group("Notch"),
+            card(card_row("Notch aktivieren", "Mitte der Leiste mit Workspaces und Uhr", bar_switch("notch", "Notch", "Notch aktiv"))),
+            group("Bestandteile"),
+            card(
+                card_row("Workspaces", "Kanji-Gruppe 1–5 des jeweiligen Monitors", bar_switch("island_workspaces", "Workspaces", "Workspaces in der Notch")),
+                card_row("Uhrzeit", "Uhr in der Notch anzeigen", bar_switch("island_clock", "Uhrzeit", "Uhr in der Notch")),
+                card_row("Sekunden", "Uhr mit Sekundenanzeige", bar_switch("island_seconds", "Sekunden", "Sekundenanzeige", False)),
+            ),
+        )
+
+    # -- Quick Settings ------------------------------------------------------ #
+    def page_quick(self):
+        wifi = out("LC_ALL=C nmcli -t radio wifi 2>/dev/null") == "enabled"
+        bt = "Powered: yes" in out("bluetoothctl show 2>/dev/null")
+        dnd = "do-not-disturb" in out("makoctl mode 2>/dev/null")
+        muted = "yes" in out("pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null").lower()
+        theme = load_json("theme.json", {"mode": "auto", "variant": "auto"})
+
+        wifi_sw = self._toggle_switch(wifi, "nmcli radio wifi on", "nmcli radio wifi off",
+                                      "WLAN an", "WLAN aus", refresh=True)
+        bt_sw = self._toggle_switch(bt, "bluetoothctl power on", "bluetoothctl power off",
+                                    "Bluetooth an", "Bluetooth aus", refresh=True)
+        dnd_sw = self._toggle_switch(dnd, f"{script('rice-settings')} dnd-toggle", f"{script('rice-settings')} dnd-toggle",
+                                     "Nicht stören an", "Nicht stören aus", refresh=True)
+        mute_sw = self._toggle_switch(muted, "pactl set-sink-mute @DEFAULT_SINK@ toggle",
+                                      "pactl set-sink-mute @DEFAULT_SINK@ toggle",
+                                      "Ton aus", "Ton an", refresh=True)
+
+        def pick_mode(value, label):
+            self.action(f"{script('rice-theme')} set-mode {value}", f"Theme: {label}")
+
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        actions.append(pill("Screenshot", lambda: self.action(
+            f"{RICE}/config/hypr/scripts/screenshot.sh region", "Screenshot-Overlay geöffnet", refresh=False)))
+        actions.append(pill("Wallpaper zufällig", lambda: self.action(f"{script('rice-wall')} --random", "Neues Wallpaper")))
+        actions.append(pill("Wallhaven", lambda: self.action(f"{script('rice-wallhaven')}", "Wallhaven geöffnet", refresh=False)))
+        actions.append(pill("Sperren", lambda: self.action(f"{script('rice-settings')} lock", "Gesperrt", refresh=False), "pill danger"))
+
+        return page_body(
+            text_label("Quick Settings", "page-title"),
+            group("Schalter"),
+            card(
+                card_row("WLAN", "Funkverbindung ein- oder ausschalten", wifi_sw),
+                card_row("Bluetooth", "Adapter ein- oder ausschalten", bt_sw),
+                card_row("Nicht stören", "Benachrichtigungen stumm schalten", dnd_sw),
+                card_row("Ton", "Ausgabe stummschalten", mute_sw),
+            ),
+            group("Theme"),
+            chip_row("Modus", "Farbschema des Systems", [("auto", "Auto"), ("dark", "Dunkel"), ("light", "Hell")],
+                     theme.get("mode", "auto"), pick_mode),
+            group("Schnellzugriffe"),
+            card(card_row("Aktionen", "Häufig genutzte Werkzeuge", actions)),
+        )
+
+    # -- Audio --------------------------------------------------------------- #
+    def page_audio(self):
+        try:
+            sinks = json.loads(out("pactl -f json list sinks 2>/dev/null") or "[]")
+        except ValueError:
+            sinks = []
+        try:
+            sources = json.loads(out("pactl -f json list sources 2>/dev/null") or "[]")
+        except ValueError:
+            sources = []
+        try:
+            inputs = json.loads(out("pactl -f json list sink-inputs 2>/dev/null") or "[]")
+        except ValueError:
+            inputs = []
+        cur_sink = out("pactl get-default-sink 2>/dev/null")
+        cur_src = out("pactl get-default-source 2>/dev/null")
+
+        def device_box(items, current, cmd_prefix, label):
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            if not items:
+                return text_label("Keine Geräte gefunden", "row-sub")
+            for it in items:
+                name = it.get("name", "")
+                desc = it.get("description") or name
+                btn = pill(desc[:28], lambda n=name, d=desc: self.action(
+                    f"pactl set-default-{cmd_prefix} {shq(n)}", f"{label}: {d}"))
+                if name == current:
+                    btn.add_css_class("accent")
+                box.append(btn)
+            return box
+
+        sink_items = [i for i in sinks if i.get("name")]
+        src_items = [i for i in sources if i.get("name") and not i.get("name", "").endswith(".monitor")]
+
+        sink_mute = "yes" in out("pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null").lower()
+        src_mute = "yes" in out("pactl get-source-mute @DEFAULT_SOURCE@ 2>/dev/null").lower()
+        sink_mute_sw = self._toggle_switch(sink_mute, "pactl set-sink-mute @DEFAULT_SINK@ toggle",
+                                           "pactl set-sink-mute @DEFAULT_SINK@ toggle",
+                                           "Ausgabe stumm", "Ausgabe laut", refresh=False)
+        src_mute_sw = self._toggle_switch(src_mute, "pactl set-source-mute @DEFAULT_SOURCE@ toggle",
+                                          "pactl set-source-mute @DEFAULT_SOURCE@ toggle",
+                                          "Mikrofon stumm", "Mikrofon aktiv", refresh=False)
+        sink_vol = self._ui_scale(80, 0, 100, 1, lambda v: run(f"pactl set-sink-volume @DEFAULT_SINK@ {int(v)}%"))
+        src_vol = self._ui_scale(80, 0, 100, 1, lambda v: run(f"pactl set-source-volume @DEFAULT_SOURCE@ {int(v)}%"))
+
+        widgets = [
+            group("Wiedergabe"),
+            card(
+                card_row("Ausgabegerät", "Standard für neue Streams", device_box(sink_items, cur_sink, "sink", "Ausgabe")),
+                card_row("Lautstärke", "Ausgabepegel", sink_vol),
+                card_row("Stummschaltung", "Ausgabe stumm", sink_mute_sw),
+            ),
+            group("Aufnahme"),
+            card(
+                card_row("Mikrofon", "Standard-Eingabegerät", device_box(src_items, cur_src, "source", "Mikrofon")),
+                card_row("Mikrofon-Lautstärke", "Eingabepegel", src_vol),
+                card_row("Mikrofon stummschalten", "Eingabe stumm", src_mute_sw),
+            ),
+            group("Anwendungen"),
+        ]
+        app_rows = []
+        for item in inputs:
+            idx = item.get("index")
+            props = item.get("properties") or {}
+            name = props.get("application.name") or props.get("media.name") or props.get("application.process.binary") or f"Stream {idx}"
+            vol = _pactl_percent(item)
+            muted = bool(item.get("mute"))
+            scale = self._ui_scale(vol, 0, 100, 1, lambda v, i=idx: run(f"pactl set-sink-input-volume {i} {int(v)}%"))
+            sw = self._toggle_switch(muted, f"pactl set-sink-input-mute {idx} toggle",
+                                     f"pactl set-sink-input-mute {idx} toggle",
+                                     f"{name} stumm", f"{name} laut", refresh=False)
+            app_rows.append(card_row(name, f"Lautstärke {vol} %", self._hbox(scale, sw)))
+        if not app_rows:
+            app_rows.append(card_row("Keine aktiven Anwendungen", "Sobald Audio läuft, erscheint sie hier", None))
+        widgets.append(card(*app_rows))
+        return page_body(text_label("Audio", "page-title"), *widgets)
+
+    # -- Akku ---------------------------------------------------------------- #
+    def page_battery(self):
+        import glob
+        bats = sorted(glob.glob("/sys/class/power_supply/BAT*"))
+        rows = []
+        if not bats:
+            rows.append(card_row("Kein Akku gefunden", "Dieses Gerät läuft ohne Batterie", None))
+        for bat in bats:
+            def rd(name):
+                try:
+                    return open(os.path.join(bat, name)).read().strip()
+                except OSError:
+                    return ""
+            cap = rd("capacity")
+            status_raw = rd("status")
+            status = {"Charging": "Lädt", "Discharging": "Entlädt", "Full": "Voll",
+                      "Not charging": "Lädt nicht", "Unknown": "Unbekannt"}.get(status_raw, status_raw or "?")
+            energy = rd("energy_now")
+            full = rd("energy_full")
+            design = rd("energy_full_design")
+            power = rd("power_now")
+            cycles = rd("cycle_count")
+            rows.append(card_row("Kapazität", f"{cap} %" if cap else "unbekannt", None))
+            rows.append(card_row("Status", status, None))
+            if energy and full:
+                try:
+                    rows.append(card_row("Ladestand", f"{float(energy)/1e6:.2f} Wh von {float(full)/1e6:.2f} Wh", None))
+                except ValueError:
+                    pass
+            if design and full:
+                try:
+                    rows.append(card_row("Gesundheit", f"{float(full)/float(design)*100:.1f} % der Auslegung", None))
+                except (ValueError, ZeroDivisionError):
+                    pass
+            if power and status_raw == "Discharging":
+                try:
+                    rows.append(card_row("Restzeit", f"{float(energy)/float(power):.1f} Std", None))
+                except (ValueError, ZeroDivisionError):
+                    pass
+            if cycles:
+                rows.append(card_row("Ladezyklen", cycles, None))
+        profile = out(f"{script('rice-power-profile')} get 2>/dev/null") or out("powerprofilesctl get 2>/dev/null") or "balanced"
+        def pick(value, label):
+            self.action(f"{script('rice-power-profile')} set {value}", f"Energieprofil: {label}")
+        return page_body(
+            text_label("Akku", "page-title"),
+            group("Batterie"),
+            card(*rows),
+            group("Energieprofil"),
+            chip_row("CPU-Profil", "Leistung oder Ausdauer", [("power-saver", "Stromsparen"), ("balanced", "Ausgeglichen"), ("performance", "Leistung")],
+                     profile.strip(), pick),
+        )
+
+    # -- Energie ------------------------------------------------------------- #
+    def page_power(self):
+        idle = idle_values()
+        def pick_idle(key, val, msg):
+            d = idle_values()
+            d[key] = int(val)
+            write_idle(d)
+            self.action("systemctl --user stop burner-idle.service >/dev/null 2>&1; pkill -x hypridle 2>/dev/null || true; "
+                        + f"{script('rice-switch')} --reload", msg, refresh=True)
+        lid = out("busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager HandleLidSwitch 2>/dev/null")
+        lid = lid.split()[-1].strip('"') if lid else "suspend"
+        profile = out(f"{script('rice-power-profile')} get 2>/dev/null") or out("powerprofilesctl get 2>/dev/null") or "balanced"
+        def pick(value, label):
+            self.action(f"{script('rice-power-profile')} set {value}", f"Energieprofil: {label}")
+        return page_body(
+            text_label("Energie", "page-title"),
+            group("Bildschirm & Standby"),
+            card(
+                chip_row("Bildschirm ausschalten", "Leerlaufzeit bis DPMS aus", [(300, "5 Min"), (600, "10 Min"), (900, "15 Min"), (1800, "30 Min"), (3600, "1 Std")],
+                         idle["dpms"], lambda v, l: pick_idle("dpms", v, f"Bildschirm aus: {l}")),
+                chip_row("Automatisch sperren", "Sperrbildschirm nach Leerlauf", [(120, "2 Min"), (300, "5 Min"), (600, "10 Min"), (900, "15 Min"), (1800, "30 Min")],
+                         idle["lock"], lambda v, l: pick_idle("lock", v, f"Sperre nach {l}")),
+                chip_row("Standby", "Ruhezustand nach Leerlauf", [(0, "Aus"), (1800, "30 Min"), (3600, "1 Std"), (7200, "2 Std")],
+                         idle["suspend"], lambda v, l: pick_idle("suspend", v, f"Standby: {l}")),
+            ),
+            group("Energiesparen"),
+            chip_row("CPU-Energieprofil", "Power-Profile-Daemon", [("power-saver", "Stromsparen"), ("balanced", "Ausgeglichen"), ("performance", "Leistung")],
+                     profile.strip(), pick),
+            group("Zuklappen"),
+            card(card_row("Verhalten im System", f"logind: HandleLidSwitch = {lid} (systemweit, Änderung nur mit Root-Rechten)", None)),
+        )
+
+    # -- Fenster ------------------------------------------------------------- #
+    def page_windows(self):
+        def opt_scale(key, lo, hi, step, current, digits=0, as_int=True):
+            def change(v):
+                set_option(key, int(round(v)) if as_int else round(v, digits))
+            return self._ui_scale(current, lo, hi, step, change, digits=digits)
+        def opt_switch(key, active, title, as_int=False):
+            sw = Gtk.Switch(active=bool(active))
+            def changed(w, _p):
+                set_option(key, (1 if w.get_active() else 0) if as_int else w.get_active())
+                self.toast(f"{title}: {'an' if w.get_active() else 'aus'}")
+            sw.connect("notify::active", changed)
+            return sw
+        layout = str(option_value("general:layout", "dwindle"))
+        def pick(v, l):
+            set_option("general:layout", v)
+            self.action(f"hyprctl keyword general:layout {v}", f"Layout: {l}", refresh=True)
+        return page_body(
+            text_label("Fenster", "page-title"),
+            group("Abstände & Rahmen"),
+            card(
+                card_row("Innenabstand (Gaps)", "Abstand zwischen Fenstern", opt_scale("general:gaps_in", 0, 30, 1, int(option_value("general:gaps_in", 5)))),
+                card_row("Außenabstand", "Abstand zum Bildschirmrand", opt_scale("general:gaps_out", 0, 60, 1, int(option_value("general:gaps_out", 10)))),
+                card_row("Rahmenbreite", "Pixel der Fensterrahmen", opt_scale("general:border_size", 0, 8, 1, int(option_value("general:border_size", 1)))),
+                card_row("Rundung", "Ecken der Fenster", opt_scale("decoration:rounding", 0, 30, 1, int(option_value("decoration:rounding", 15)))),
+            ),
+            group("Effekte"),
+            card(
+                card_row("Blur", "Hintergrund-Unschärfe", opt_switch("decoration:blur:enabled", bool(option_value("decoration:blur:enabled", True)), "Blur")),
+                card_row("Schatten", "Fenster-Schatten", opt_switch("decoration:shadow:enabled", bool(option_value("decoration:shadow:enabled", False)), "Schatten")),
+            ),
+            group("Layout"),
+            chip_row("Tiling-Layout", "Dwindle teilt, Master hat einen Hauptbereich", [("dwindle", "Dwindle"), ("master", "Master")],
+                     layout.strip(), pick),
+        )
+
+    # -- Workspaces ---------------------------------------------------------- #
+    def page_workspace(self):
+        bar = load_json("bar.json", BAR_DEFAULT)
+        count = int(bar.get("workspace_count", 5))
+        ov = read_json("overrides.json", OVERRIDES_DEF)
+        rules = ov.get("window_rules", [])
+        def pick_count(v, l):
+            self.action(f"{script('rice-bar')} set workspace_count {v}", f"Workspaces pro Monitor: {l}", refresh=True)
+        back = bool(int(option_value("binds:workspace_back_and_forth", 0) or 0))
+        anim = bool(option_value("animations:enabled", True))
+        def switch_opt(key, active, title, as_int=False):
+            sw = Gtk.Switch(active=bool(active))
+            def changed(w, _p):
+                set_option(key, (1 if w.get_active() else 0) if as_int else w.get_active())
+                self.toast(f"{title}: {'an' if w.get_active() else 'aus'}")
+            sw.connect("notify::active", changed)
+            return sw
+        def remove_rule(idx):
+            ov2 = read_json("overrides.json", OVERRIDES_DEF)
+            rs = ov2.get("window_rules", [])
+            if 0 <= idx < len(rs):
+                rs.pop(idx)
+                ov2["window_rules"] = rs
+                write_json("overrides.json", ov2)
+                sync_overrides()
+                self.action(f"{script('rice-switch')} --reload", "Regel entfernt", refresh=True)
+        rule_rows = []
+        for i, r in enumerate(rules):
+            match = r.get("match", {}) if isinstance(r, dict) else {}
+            cls = match.get("class", "*") if isinstance(match, dict) else "*"
+            extra = []
+            if isinstance(r, dict):
+                if r.get("float"):
+                    extra.append("schwebend")
+                if r.get("size"):
+                    extra.append(f"Größe {r.get('size')}")
+            rule_rows.append(card_row(cls, ", ".join(extra) or "Regel", pill("Entfernen", lambda i=i: remove_rule(i), "pill danger")))
+        if not rule_rows:
+            rule_rows.append(card_row("Keine eigenen Regeln", "Fensterregeln für bestimmte Anwendungen", None))
+        class_entry = Gtk.Entry()
+        class_entry.set_placeholder_text("Fensterklasse (Regex), z. B. ^kitty$")
+        size_entry = Gtk.Entry()
+        size_entry.set_placeholder_text("Größe optional, z. B. 900 600")
+        float_sw = Gtk.Switch(active=True)
+        float_sw.set_valign(Gtk.Align.CENTER)
+        def add_rule(_b):
+            cls = class_entry.get_text().strip()
+            if not cls:
+                self.toast("Bitte Fensterklasse angeben")
+                return
+            rule = {"match": {"class": cls}}
+            if float_sw.get_active():
+                rule["float"] = True
+                rule["center"] = True
+            size = size_entry.get_text().strip()
+            if size:
+                rule["size"] = size
+            ov2 = read_json("overrides.json", OVERRIDES_DEF)
+            rs = ov2.get("window_rules", [])
+            rs.append(rule)
+            ov2["window_rules"] = rs
+            write_json("overrides.json", ov2)
+            sync_overrides()
+            self.action(f"{script('rice-switch')} --reload", "Fensterregel hinzugefügt", refresh=True)
+        add_form = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        class_entry.set_hexpand(True)
+        add_form.append(class_entry)
+        add_form.append(size_entry)
+        add_form.append(Gtk.Label(label="Schwebend"))
+        add_form.append(float_sw)
+        add_form.append(pill("Hinzufügen", add_rule, accent=True))
+        return page_body(
+            text_label("Workspaces", "page-title"),
+            group("Anzahl"),
+            chip_row("Workspaces pro Monitor", "Anzeige in der Leiste (Tasten SUPER+1…5 bleiben die ersten fünf)",
+                     [(3, "3"), (5, "5"), (6, "6"), (8, "8"), (10, "10")], count, pick_count),
+            group("Verhalten"),
+            card(
+                card_row("Workspace hin und zurück", "Zum vorherigen Workspace zurückspringen", switch_opt("binds:workspace_back_and_forth", back, "Zurückspringen", as_int=True)),
+                card_row("Animationen", "Fenster- und Workspace-Animationen", switch_opt("animations:enabled", anim, "Animationen")),
+            ),
+            group("Regeln für Anwendungen"),
+            card(*rule_rows),
+            card(card_row("Neue Regel", "Fenster einer Anwendung schwebend oder in fester Größe öffnen", add_form)),
+        )
+
+    # -- Maus & Touchpad ----------------------------------------------------- #
+    def page_mouse(self):
+        sens = float(option_value("input:sensitivity", 0.0) or 0.0)
+        scroll = float(option_value("input:scroll_factor", 1.0) or 1.0)
+        tscroll = float(option_value("input:touchpad:scroll_factor", 1.0) or 1.0)
+        def opt_sw(key, active, title):
+            sw = Gtk.Switch(active=bool(active))
+            def changed(w, _p):
+                set_option(key, w.get_active())
+                self.toast(f"{title}: {'an' if w.get_active() else 'aus'}")
+            sw.connect("notify::active", changed)
+            return sw
+        return page_body(
+            text_label("Maus & Touchpad", "page-title"),
+            group("Maus"),
+            card(
+                card_row("Mausgeschwindigkeit", "-1,0 bis 1,0", self._ui_scale(sens, -1.0, 1.0, 0.05,
+                         lambda v: set_option("input:sensitivity", round(v, 2)), digits=2)),
+                card_row("Scrollgeschwindigkeit", "Mausrad-Faktor", self._ui_scale(scroll, 0.1, 3.0, 0.1,
+                         lambda v: set_option("input:scroll_factor", round(v, 2)), digits=1)),
+            ),
+            group("Touchpad"),
+            card(
+                card_row("Natural Scrolling", "Inhalt folgt den Fingern", opt_sw("input:touchpad:natural_scroll", bool(option_value("input:touchpad:natural_scroll", True)), "Natural Scrolling")),
+                card_row("Tippen zum Klicken", "Tap to click", opt_sw("input:touchpad:tap_to_click", bool(option_value("input:touchpad:tap_to_click", True)), "Tap to click")),
+                card_row("Beim Tippen deaktivieren", "Palmschutz", opt_sw("input:touchpad:disable_while_typing", bool(option_value("input:touchpad:disable_while_typing", True)), "Palmschutz")),
+                card_row("Touchpad-Scroll", "Scrollfaktor des Touchpads", self._ui_scale(tscroll, 0.1, 3.0, 0.1,
+                         lambda v: set_option("input:touchpad:scroll_factor", round(v, 2)), digits=1)),
+                card_row("Gesten", "3-Finger- und 4-Finger-Gesten kommen aus der Cinder-Konfiguration", None),
+            ),
+        )
+
+    # -- Tastatur ------------------------------------------------------------ #
+    def page_keyboard(self):
+        layout = str(option_value("input:kb_layout", "de")).strip() or "de"
+        binds = read_json("custom-binds.json", [])
+        def pick_layout(v, l):
+            set_option("input:kb_layout", v)
+            self.action(f"hyprctl keyword input:kb_layout {v}", f"Tastaturlayout: {l}", refresh=True)
+        def remove_bind(idx):
+            b = read_json("custom-binds.json", [])
+            if 0 <= idx < len(b):
+                b.pop(idx)
+                write_custom_binds(b)
+                self.action(f"{script('rice-switch')} --reload", "Tastenkürzel entfernt", refresh=True)
+        rows = []
+        for i, b in enumerate(binds):
+            rows.append(card_row(b.get("keys", "?"), b.get("cmd", ""), pill("Entfernen", lambda i=i: remove_bind(i), "pill danger")))
+        if not rows:
+            rows.append(card_row("Keine eigenen Kürzel", "Eigene Tastenkürzel werden zusätzlich zu den Standard-Binds geladen", None))
+        key_entry = Gtk.Entry()
+        key_entry.set_placeholder_text("Tasten, z. B. SUPER + SHIFT + F5")
+        cmd_entry = Gtk.Entry()
+        cmd_entry.set_placeholder_text("Befehl, z. B. kitty")
+        cmd_entry.set_hexpand(True)
+        def add_bind(_b):
+            keys = key_entry.get_text().strip()
+            cmd = cmd_entry.get_text().strip()
+            if not keys or not cmd:
+                self.toast("Bitte Taste und Befehl angeben")
+                return
+            b = read_json("custom-binds.json", [])
+            b = [x for x in b if x.get("keys") != keys]
+            b.append({"keys": keys, "cmd": cmd})
+            write_custom_binds(b)
+            self.action(f"{script('rice-switch')} --reload", "Tastenkürzel hinzugefügt", refresh=True)
+        form = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        form.append(key_entry)
+        form.append(cmd_entry)
+        form.append(pill("Hinzufügen", add_bind, accent=True))
+        tools = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        tools.append(pill("Übersicht", lambda: self.action(f"{script('rice-settings')} keybinds", "Tastenkürzel-Übersicht", refresh=False)))
+        tools.append(pill("Datei bearbeiten", lambda: self.action(f"{script('rice-settings')} keybinds-edit", "Editor geöffnet", refresh=False)))
+        return page_body(
+            text_label("Tastatur", "page-title"),
+            group("Layout"),
+            chip_row("Tastaturlayout", "XKB-Layout für die aktuelle Sitzung", [("de", "Deutsch"), ("us", "Englisch (US)"), ("gb", "Englisch (UK)"), ("fr", "Französisch"), ("es", "Spanisch")],
+                     layout, pick_layout),
+            group("Eigene Tastenkürzel"),
+            card(*rows),
+            card(card_row("Neues Kürzel", "Wird in ~/.local/state/burner-rice/custom-keybinds.lua gespeichert", form)),
+            group("Standard-Kürzel"),
+            card(card_row("Tastenkürzel", "Alle aktiven Binds anzeigen oder die Datei öffnen", tools)),
+        )
+
+    # -- Autostart ----------------------------------------------------------- #
+    def page_autostart(self):
+        ov = read_json("overrides.json", OVERRIDES_DEF)
+        enabled = bool(ov.get("autostart_enabled", True))
+        cmds = ov.get("autostart", [])
+        def set_enabled(on):
+            o = read_json("overrides.json", OVERRIDES_DEF)
+            o["autostart_enabled"] = bool(on)
+            write_json("overrides.json", o)
+            sync_overrides()
+            self.action(f"{script('rice-switch')} --reload", f"Autostart {'aktiv' if on else 'aus'}", refresh=True)
+        enabled_sw = Gtk.Switch(active=enabled)
+        def enabled_changed(w, _p):
+            set_enabled(w.get_active())
+        enabled_sw.connect("notify::active", enabled_changed)
+        def remove_cmd(idx):
+            o = read_json("overrides.json", OVERRIDES_DEF)
+            arr = o.get("autostart", [])
+            if 0 <= idx < len(arr):
+                arr.pop(idx)
+                o["autostart"] = arr
+                write_json("overrides.json", o)
+                sync_overrides()
+                self.action(f"{script('rice-switch')} --reload", "Autostart-Eintrag entfernt", refresh=True)
+        rows = []
+        for i, c in enumerate(cmds):
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            box.append(pill("Jetzt starten", lambda cmd=c: self.action(cmd, "Gestartet", refresh=False)))
+            box.append(pill("Entfernen", lambda i=i: remove_cmd(i), "pill danger"))
+            rows.append(card_row(c, None, box))
+        if not rows:
+            rows.append(card_row("Keine Programme", "Beim Start der Sitzung wird nichts zusätzlich gestartet", None))
+        entry = Gtk.Entry()
+        entry.set_hexpand(True)
+        entry.set_placeholder_text("Befehl, z. B. kitty --class notes")
+        def add_cmd(_b):
+            cmd = entry.get_text().strip()
+            if not cmd:
+                self.toast("Bitte einen Befehl angeben")
+                return
+            o = read_json("overrides.json", OVERRIDES_DEF)
+            arr = o.get("autostart", [])
+            arr = [x for x in arr if x != cmd]
+            arr.append(cmd)
+            o["autostart"] = arr
+            write_json("overrides.json", o)
+            sync_overrides()
+            self.action(f"{script('rice-switch')} --reload", "Autostart-Eintrag hinzugefügt", refresh=True)
+        form = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        form.append(entry)
+        form.append(pill("Hinzufügen", add_cmd, accent=True))
+        return page_body(
+            text_label("Autostart", "page-title"),
+            group("Startverhalten"),
+            card(card_row("Autostart aktiv", "Eigene Programme beim Sitzungsstart ausführen", enabled_sw)),
+            group("Programme"),
+            card(*rows),
+            card(card_row("Programm hinzufügen", "Wird in der Overrides-Datei gespeichert", form)),
+        )
+
+    # -- Sperre & Standby ---------------------------------------------------- #
+    def page_lock(self):
+        idle = idle_values()
+        def pick_idle(key, val, msg):
+            d = idle_values()
+            d[key] = int(val)
+            write_idle(d)
+            self.action("systemctl --user stop burner-idle.service >/dev/null 2>&1; pkill -x hypridle 2>/dev/null || true; "
+                        + f"{script('rice-switch')} --reload", msg, refresh=True)
+        test = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        test.append(pill("Jetzt sperren", lambda: self.action(f"{script('rice-settings')} lock", "Gesperrt", refresh=False), "pill danger"))
+        return page_body(
+            text_label("Sperre & Standby", "page-title"),
+            group("Ruhezeiten"),
+            card(
+                chip_row("Automatisch sperren", "Sperrbildschirm nach Leerlauf", [(120, "2 Min"), (300, "5 Min"), (600, "10 Min"), (900, "15 Min"), (1800, "30 Min")],
+                         idle["lock"], lambda v, l: pick_idle("lock", v, f"Sperre nach {l}")),
+                chip_row("Bildschirm aus", "DPMS nach Leerlauf", [(300, "5 Min"), (600, "10 Min"), (900, "15 Min"), (1800, "30 Min"), (3600, "1 Std")],
+                         idle["dpms"], lambda v, l: pick_idle("dpms", v, f"Bildschirm aus: {l}")),
+                chip_row("Standby", "System-Ruhezustand nach Leerlauf", [(0, "Aus"), (1800, "30 Min"), (3600, "1 Std"), (7200, "2 Std")],
+                         idle["suspend"], lambda v, l: pick_idle("suspend", v, f"Standby: {l}")),
+            ),
+            group("Sperrbildschirm"),
+            card(
+                card_row("Hyprlock", "Konfiguration: config/hypr/hyprlock.conf", None),
+                card_row("Testen", "Sitzung sofort sperren", test),
+            ),
+        )
+
+    # -- Backup & Restore ---------------------------------------------------- #
+    def page_backup(self):
+        import glob, time, tarfile
+        backups = sorted(glob.glob(os.path.join(STATE, "backups", "*.tar.gz")), key=lambda p: os.path.getmtime(p), reverse=True)
+        rows = []
+        for p in backups[:12]:
+            name = os.path.basename(p)
+            try:
+                size = os.path.getsize(p) / (1024 * 1024)
+            except OSError:
+                size = 0
+            when = time.strftime("%d.%m.%Y %H:%M", time.localtime(os.path.getmtime(p)))
+            rows.append(card_row(name, f"{when} · {size:.1f} MB",
+                                 pill("Wiederherstellen", lambda path=p: self.action(
+                                     f"kitty -e {script('rice-backup')} --restore {shq(path)}",
+                                     "Wiederherstellung im Terminal", refresh=False), "pill danger")))
+        if not rows:
+            rows.append(card_row("Keine Sicherungen", "Erstelle eine vollständige Sicherung des Rice", None))
+        def make_full():
+            self.make_backup()
+            GLib.timeout_add(500, self._delayed_refresh)
+        sections = [("leiste", "Leiste"), ("aussehen", "Aussehen & Farben"), ("hyprland", "Hyprland & Keybinds"), ("system", "System & Idle")]
+        sec_btns = []
+        for key, label in sections:
+            def do_export(k=key, l=label):
+                try:
+                    p = export_section(k)
+                    self.toast(f"{l} exportiert: {os.path.basename(p)}")
+                except Exception as e:
+                    self.toast(f"Export fehlgeschlagen: {e}")
+            sec_btns.append(pill(label, do_export))
+        sec_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        for b in sec_btns:
+            sec_box.append(b)
+        import_entry = Gtk.Entry()
+        import_entry.set_hexpand(True)
+        import_entry.set_placeholder_text("Pfad zu einer .tar.gz-Sicherung")
+        def do_import(_b):
+            path = import_entry.get_text().strip()
+            if not path:
+                self.toast("Bitte einen Pfad angeben")
+                return
+            self.action(f"kitty -e {script('rice-backup')} --restore {shq(path)}", "Wiederherstellung im Terminal", refresh=False)
+        import_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        import_row.append(import_entry)
+        import_row.append(pill("Wiederherstellen", do_import, "pill danger"))
+        return page_body(
+            text_label("Backup & Restore", "page-title"),
+            group("Gesamtes Rice"),
+            card(card_row("Sicherung erstellen", "Speichert Konfiguration, Skripte und Einstellungen",
+                          pill("Sichern", make_full, accent=True))),
+            group("Sicherungen"),
+            card(*rows),
+            group("Bereiche exportieren"),
+            card(card_row("Einzelne Bereiche", "Tar-Archive unter ~/.local/state/burner-rice/backups/export-*.tar.gz", sec_box)),
+            group("Importieren"),
+            card(card_row("Sicherung wiederherstellen", "Öffnet die Wiederherstellung mit Rückfrage im Terminal", import_row)),
+        )
+
+    # -- Systeminfo ---------------------------------------------------------- #
+    def page_sysinfo(self):
+        def read(p):
+            try:
+                return open(p).read()
+            except OSError:
+                return ""
+        os_name = "Unbekannt"
+        for line in read("/etc/os-release").splitlines():
+            if line.startswith("PRETTY_NAME="):
+                os_name = line.split("=", 1)[1].strip().strip('"')
+        cpu_model = "Unbekannt"
+        for line in read("/proc/cpuinfo").splitlines():
+            if line.lower().startswith("model name"):
+                cpu_model = line.split(":", 1)[1].strip()
+                break
+        mem = {}
+        for line in read("/proc/meminfo").splitlines():
+            if ":" in line:
+                k, v = line.split(":", 1)
+                try:
+                    mem[k] = int(v.strip().split()[0]) / 1024.0
+                except (ValueError, IndexError):
+                    pass
+        total = mem.get("MemTotal", 0.0)
+        avail = mem.get("MemAvailable", 0.0)
+        used = max(total - avail, 0.0)
+        load = " ".join(f"{x:.2f}" for x in os.getloadavg())
+        up = "?"
+        try:
+            secs = float(read("/proc/uptime").split()[0])
+            h, m = int(secs // 3600), int((secs % 3600) // 60)
+            up = f"{h} Std {m} Min"
+        except (ValueError, IndexError):
+            pass
+        gpu = out("nvidia-smi --query-gpu=name,driver_version,temperature.gpu,utilization.gpu,memory.used,memory.total --format=csv,noheader 2>/dev/null")
+        gpu = gpu.replace(",", " · ") if gpu else "Keine NVIDIA-GPU erkannt"
+        sensors = out("sensors 2>/dev/null")
+        temps = []
+        for line in sensors.splitlines():
+            if "°C" in line:
+                temps.append(" ".join(line.split())[:60])
+                if len(temps) >= 5:
+                    break
+        try:
+            du = shutil.disk_usage("/")
+            disk = f"{du.used/2**30:.1f} GB belegt von {du.total/2**30:.1f} GB ({du.used/du.total*100:.0f} %)"
+        except OSError:
+            disk = "?"
+        hypr = out("hyprctl version 2>/dev/null").splitlines()
+        hypr = hypr[0].strip() if hypr else "?"
+        return page_body(
+            text_label("Systeminfo", "page-title"),
+            group("Hardware"),
+            card(
+                card_row("Prozessor", cpu_model, None),
+                card_row("Grafik", gpu, None),
+                card_row("Arbeitsspeicher", f"{used:.1f} GB belegt von {total:.1f} GB", None),
+                card_row("Temperaturen", "; ".join(temps) if temps else "Keine Sensoren gefunden", None),
+            ),
+            group("System"),
+            card(
+                card_row("Betriebssystem", os_name, None),
+                card_row("Kernel", f"{os.uname().sysname} {os.uname().release}", None),
+                card_row("Speicherplatz /", disk, None),
+                card_row("Systemlaufzeit", up, None),
+                card_row("Last", load, None),
+                card_row("Hyprland", hypr, None),
+            ),
+            card(card_row("Aktualisieren", "Werte neu einlesen", pill("Aktualisieren", lambda: self._delayed_refresh()))),
+        )
+
+    # -- Sprache ------------------------------------------------------------- #
+    def page_language(self):
+        status = out("localectl status 2>/dev/null")
+        m = re.search(r"LANG=([A-Za-z0-9_.@-]+)", status)
+        current = m.group(1) if m else os.environ.get("LANG", "de_DE.UTF-8")
+        lang = read_json("language.json", {"language": "de"})
+        cur_lang = lang.get("language", "de")
+        def pick_lang(v, l):
+            mapping = {"de": "de_DE.UTF-8", "en": "en_US.UTF-8", "fr": "fr_FR.UTF-8", "es": "es_ES.UTF-8"}
+            loc = mapping.get(v, "de_DE.UTF-8")
+            d = read_json("language.json", {})
+            d["language"] = v
+            write_json("language.json", d)
+            envdir = os.path.join(HOME, ".config", "environment.d")
+            try:
+                os.makedirs(envdir, exist_ok=True)
+                with open(os.path.join(envdir, "90-cinder-language.conf"), "w") as fh:
+                    fh.write(f"LANG={loc}\n")
+                self.toast(f"Sprache: {l} – gilt für neue Sitzungen")
+            except OSError as e:
+                self.toast(f"Konnte Sprache nicht speichern: {e}")
+        layout = str(option_value("input:kb_layout", "de")).strip() or "de"
+        def pick_layout(v, l):
+            set_option("input:kb_layout", v)
+            self.action(f"hyprctl keyword input:kb_layout {v}", f"Tastaturlayout: {l}", refresh=True)
+        return page_body(
+            text_label("Sprache", "page-title"),
+            group("Sprache"),
+            card(
+                card_row("Aktuelle Systemsprache", current, None),
+                chip_row("Sprache der Sitzung", "Wird in ~/.config/environment.d für neue Sitzungen gesetzt",
+                         [("de", "Deutsch"), ("en", "English"), ("fr", "Français"), ("es", "Español")], cur_lang, pick_lang),
+            ),
+            group("Tastaturlayout"),
+            chip_row("Layout", "XKB-Layout", [("de", "Deutsch"), ("us", "Englisch (US)"), ("gb", "Englisch (UK)"), ("fr", "Französisch"), ("es", "Spanisch")],
+                     layout, pick_layout),
+        )
+
+    # -- Plugins ------------------------------------------------------------- #
+    def page_plugins(self):
+        plugins = load_json("plugins.json", PLUGINS_DEFAULT)
+        labels = [
+            ("screenshot_overlay", "Screenshot-Overlay", "Quickshell-Overlay mit Einfrieren, Auswahl und swappy (sonst slurp-Fallback)"),
+            ("wallhaven", "Wallhaven-Suche", "Wallhaven-Karte in den Einstellungen und Wallpaper-Bibliothek"),
+        ]
+        rows = []
+        for key, title, subtitle in labels:
+            sw = Gtk.Switch(active=bool(plugins.get(key, True)))
+            def changed(w, _p, k=key, t=title):
+                p = load_json("plugins.json", PLUGINS_DEFAULT)
+                p[k] = bool(w.get_active())
+                write_json("plugins.json", p)
+                self.action("true", f"{t}: {'an' if w.get_active() else 'aus'}", refresh=True)
+            sw.connect("notify::active", changed)
+            rows.append(card_row(title, subtitle, sw))
+        return page_body(
+            text_label("Plugins", "page-title"),
+            group("Funktionen"),
+            card(*rows),
+            card(card_row("Hinweis", "Änderungen werden in ~/.local/state/burner-rice/plugins.json gespeichert und beim nächsten Öffnen der jeweiligen Funktion wirksam.", None)),
+        )
+
+    # -- Über ---------------------------------------------------------------- #
+    def page_about(self):
+        links = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        links.append(pill("GitHub", lambda: self.action("xdg-open https://github.com/bened11s/BurnerLaptopRice", "GitHub geöffnet", refresh=False)))
+        links.append(pill("Forgejo", lambda: self.action("xdg-open http://192.168.5.106:3000/Bene/Cinder", "Forgejo geöffnet", refresh=False)))
+        updates = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        updates.append(pill("Updates suchen", self.check_updates, accent=True))
+        updates.append(pill("Update installieren", lambda: self.action(f"kitty -e {script('rice-update')}", "Update im Terminal", refresh=False)))
+        hypr = out("hyprctl version 2>/dev/null").splitlines()
+        hypr = hypr[0].strip() if hypr else "?"
+        return page_body(
+            text_label("Über Cinder", "page-title"),
+            group("Version"),
+            card(
+                card_row("Cinder", f"Version {version()}", None),
+                card_row("Hyprland", hypr, None),
+                card_row("Waybar", out("waybar --version 2>/dev/null | head -1") or "?", None),
+                card_row("Python", sys.version.split()[0], None),
+            ),
+            group("Updates"),
+            card(card_row("Aktualisierung", "Prüft auf neue Commits im Rice-Repo", updates)),
+            group("Links"),
+            card(card_row("Quellcode", "GitHub und Forgejo", links)),
+        )
+
+    # -- Kleine UI-Helfer ---------------------------------------------------- #
+    def _hbox(self, *widgets):
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        for w in widgets:
+            box.append(w)
+        return box
+
+    def _toggle_switch(self, active, on_cmd, off_cmd, on_msg, off_msg, refresh=True):
+        sw = Gtk.Switch(active=bool(active))
+        def changed(w, _p):
+            on = w.get_active()
+            self.action(on_cmd if on else off_cmd, on_msg if on else off_msg, refresh=refresh)
+        sw.connect("notify::active", changed)
+        return sw
+
+    def _ui_scale(self, value, lo, hi, step, apply_fn, digits=0, delay=150):
+        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, step)
+        scale.set_digits(digits)
+        scale.set_value(float(value))
+        scale.set_size_request(200, -1)
+        scale.set_hexpand(False)
+        state = {"id": 0}
+        def changed(s):
+            if state["id"]:
+                try:
+                    GLib.source_remove(state["id"])
+                except Exception:
+                    pass
+            def fire():
+                state["id"] = 0
+                try:
+                    apply_fn(s.get_value())
+                except Exception:
+                    pass
+                return False
+            state["id"] = GLib.timeout_add(int(delay), fire)
+        scale.connect("value-changed", changed)
+        return scale
+
+
+# ---------------------------------------------------------------------------
+# Erweiterte Einstellungen: State-Dateien, Overrides, Audio, Idle, Export
+# ---------------------------------------------------------------------------
+PLUGINS_DEFAULT = {"screenshot_overlay": True, "wallhaven": True}
+OVERRIDES_DEF = {"values": {}, "window_rules": [], "autostart": [], "autostart_enabled": True}
+IDLE_DEFAULT = {"lock": 600, "dpms": 900, "dim": 120, "suspend": 0}
+
+
+def read_json(name, default):
+    import copy
+    try:
+        with open(os.path.join(STATE, name)) as fh:
+            data = json.load(fh)
+        if isinstance(default, dict) and isinstance(data, dict):
+            merged = copy.deepcopy(default)
+            merged.update(data)
+            return merged
+        return data
+    except (OSError, ValueError):
+        return copy.deepcopy(default)
+
+
+def write_json(name, data):
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, name), "w") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+
+
+def lua_value(v, level=0):
+    ind = "  " * level
+    nxt = "  " * (level + 1)
+    if v is True:
+        return "true"
+    if v is False:
+        return "false"
+    if v is None:
+        return "nil"
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return repr(v)
+    if isinstance(v, str):
+        return json.dumps(v, ensure_ascii=False)
+    if isinstance(v, list):
+        if not v:
+            return "{}"
+        return "{\n" + "".join(f"{nxt}{lua_value(x, level + 1)},\n" for x in v) + f"{ind}}}"
+    if isinstance(v, dict):
+        if not v:
+            return "{}"
+        parts = []
+        for k, val in v.items():
+            if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", str(k)):
+                key = str(k)
+            else:
+                key = "[" + json.dumps(str(k), ensure_ascii=False) + "]"
+            parts.append(f"{nxt}{key} = {lua_value(val, level + 1)},\n")
+        return "{\n" + "".join(parts) + f"{ind}}}"
+    return "nil"
+
+
+def sync_overrides():
+    ov = read_json("overrides.json", OVERRIDES_DEF)
+    values = ov.get("values", {}) if isinstance(ov.get("values"), dict) else {}
+    cfg = {}
+    for key, val in values.items():
+        parts = str(key).split(":")
+        cur = cfg
+        for p in parts[:-1]:
+            if not isinstance(cur.get(p), dict):
+                cur[p] = {}
+            cur = cur[p]
+        cur[parts[-1]] = val
+    autostart = ov.get("autostart", []) if ov.get("autostart_enabled", True) else []
+    body = {
+        "config": cfg,
+        "window_rules": ov.get("window_rules", []),
+        "autostart": autostart if isinstance(autostart, list) else [],
+    }
+    lua = "-- Automatisch von rice-settings-gui erzeugt (Fenster/Workspaces/Autostart)\nreturn " + lua_value(body, 0) + "\n"
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, "overrides.lua"), "w") as fh:
+        fh.write(lua)
+
+
+def hypr_val(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        return f"{value:g}"
+    return str(value)
+
+
+def get_option(name, default=None):
+    raw = out(f"hyprctl getoption {shq(name)} -j 2>/dev/null")
+    try:
+        data = json.loads(raw)
+        for k in ("int", "bool", "float", "str"):
+            if k in data:
+                return data[k]
+        css = data.get("css")
+        if css is not None:
+            first = str(css).split()[0] if str(css).split() else ""
+            try:
+                return int(first)
+            except ValueError:
+                try:
+                    return float(first)
+                except ValueError:
+                    return first
+    except ValueError:
+        pass
+    return default
+
+
+def option_value(key, default):
+    ov = read_json("overrides.json", OVERRIDES_DEF).get("values", {})
+    if isinstance(ov, dict) and key in ov:
+        return ov[key]
+    val = get_option(key, default)
+    return default if val is None else val
+
+
+def set_option(key, value):
+    ov = read_json("overrides.json", OVERRIDES_DEF)
+    vals = ov.setdefault("values", {})
+    vals[key] = value
+    write_json("overrides.json", ov)
+    sync_overrides()
+    run(f"hyprctl keyword {shq(key)} {shq(hypr_val(value))}")
+
+
+def plugin_on(name):
+    plugins = load_json("plugins.json", PLUGINS_DEFAULT)
+    return bool(plugins.get(name, True))
+
+
+def write_custom_binds(binds):
+    clean = [{"keys": b.get("keys", ""), "cmd": b.get("cmd", "")} for b in binds
+             if isinstance(b, dict) and b.get("keys") and b.get("cmd")]
+    write_json("custom-binds.json", clean)
+    lua = "-- Automatisch von rice-settings-gui erzeugt (eigene Tastenkürzel)\nreturn " + lua_value(clean, 0) + "\n"
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, "custom-keybinds.lua"), "w") as fh:
+        fh.write(lua)
+
+
+def idle_values():
+    raw = read_json("idle.json", {})
+    data = dict(IDLE_DEFAULT)
+    for k in IDLE_DEFAULT:
+        try:
+            data[k] = int(raw.get(k, IDLE_DEFAULT[k]))
+        except (TypeError, ValueError):
+            data[k] = IDLE_DEFAULT[k]
+    return data
+
+
+def write_idle(data):
+    write_json("idle.json", data)
+    lock = max(0, int(data.get("lock", 0)))
+    dpms = max(0, int(data.get("dpms", 0)))
+    dim = max(0, int(data.get("dim", 0)))
+    suspend = max(0, int(data.get("suspend", 0)))
+    lines = [
+        "# Automatisch von rice-settings-gui erzeugt",
+        "general {",
+        "    lock_cmd = pidof hyprlock || hyprlock -c ~/.local/share/burner-rice/config/hypr/hyprlock.conf",
+        "    before_sleep_cmd = loginctl lock-session",
+        "    after_sleep_cmd = hyprctl dispatch dpms on",
+        "}",
+        "",
+    ]
+    if lock > 0:
+        lines += ["listener {", f"    timeout = {lock}", "    on-timeout = loginctl lock-session", "}", ""]
+    if dpms > 0:
+        lines += ["listener {", f"    timeout = {dpms}", "    on-timeout = hyprctl dispatch dpms off",
+                  "    on-resume = hyprctl dispatch dpms on", "}", ""]
+    if dim > 0:
+        lines += ["listener {", f"    timeout = {dim}", "    on-timeout = brightnessctl -s set 10",
+                  "    on-resume = brightnessctl -r", "}", ""]
+    if suspend > 0:
+        lines += ["listener {", f"    timeout = {suspend}", "    on-timeout = systemctl suspend", "}", ""]
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, "idle.conf"), "w") as fh:
+        fh.write("\n".join(lines))
+
+
+def _pactl_percent(item):
+    vol = item.get("volume") or {}
+    if not isinstance(vol, dict):
+        return 100
+    first = next(iter(vol.values()), None)
+    if not isinstance(first, dict):
+        return 100
+    if "value_percent" in first:
+        try:
+            return int(float(str(first["value_percent"]).rstrip("%")))
+        except ValueError:
+            pass
+    if "value" in first:
+        try:
+            return int(round(100 * float(first["value"]) / 65536))
+        except (ValueError, ZeroDivisionError):
+            pass
+    return 100
+
+
+def export_section(name):
+    import time, tarfile
+    os.makedirs(os.path.join(STATE, "backups"), exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    path = os.path.join(STATE, "backups", f"export-{name}-{stamp}.tar.gz")
+    mapping = {
+        "leiste": ["config/waybar/config.jsonc", "state/bar.json", "state/appearance.json"],
+        "aussehen": ["state/appearance.json", "state/theme.json", "state/theme-current.json", "state/variants.json", "state/current_wallpaper"],
+        "hyprland": ["config/hypr/hyprland.lua", "config/hypr/keybinds.lua", "config/hypr/rules.lua",
+                     "state/overrides.json", "state/overrides.lua", "state/custom-binds.json", "state/custom-keybinds.lua"],
+        "system": ["state/idle.json", "state/idle.conf", "state/plugins.json", "state/language.json"],
+    }
+    entries = mapping.get(name, ["state/bar.json"])
+    with tarfile.open(path, "w:gz") as tf:
+        for rel in entries:
+            full = os.path.join(RICE, rel) if rel.startswith("config/") else os.path.join(STATE, rel.replace("state/", "", 1))
+            if os.path.exists(full):
+                tf.add(full, arcname=rel)
+    return path
 
 
 class SettingsApp(Gtk.Application):
