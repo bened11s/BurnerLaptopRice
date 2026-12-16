@@ -152,7 +152,7 @@ def arrays(d):
             center.append("clock")
     right = []
     if d["media"]:
-        right += ["mpris", SEP]
+        right += ["image#cover", "mpris", SEP]
     right += ["network", "bluetooth"]
     if d.get("power", True):
         right += ["custom/power-profile"]

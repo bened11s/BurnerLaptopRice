@@ -14,7 +14,7 @@
 
     "modules-left": ["cpu", "custom/gpu", "memory", "custom/sep"],
     "modules-center": ["hyprland/workspaces#kanji", "custom/sep", "clock"],
-    "modules-right": ["mpris", "custom/sep", "network", "bluetooth", "custom/power-profile", "battery", "custom/sep", "group/audio", "custom/sep", "custom/power"],
+    "modules-right": ["image#cover", "mpris", "custom/sep", "network", "bluetooth", "custom/power-profile", "battery", "custom/sep", "group/audio", "custom/sep", "custom/power"],
 
 
     "cpu": {
@@ -33,6 +33,17 @@
         "interval": 3,
         "format": "󰍛 {used:0.1f}G",
         "tooltip": false
+    },
+
+    "image#cover": {
+        "exec": "~/.local/share/burner-rice/config/waybar/scripts/cover.sh",
+        "size": 22,
+        "interval": 2,
+        "tooltip": false,
+        "on-click": "playerctl play-pause",
+        "on-click-right": "playerctl next",
+        "on-scroll-up": "playerctl previous",
+        "on-scroll-down": "playerctl next"
     },
 
     "mpris": {
