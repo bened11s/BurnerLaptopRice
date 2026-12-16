@@ -563,15 +563,15 @@ class WallhavenWindow(Gtk.ApplicationWindow):
         self.theme_style_grid = Gtk.Grid(column_spacing=6, row_spacing=6)
         style_short = {
             "auto": "Auto",
-            "tonalspot": "Tonal",
-            "vibrant": "Vibrant",
-            "expressive": "Expressiv",
-            "fidelity": "Fidelity",
-            "fruitsalad": "Fruit",
-            "monochrome": "Mono",
+            "tonalspot": "Sanft",
+            "vibrant": "Lebendig",
+            "expressive": "Ausdruck",
+            "fidelity": "Natur",
+            "fruitsalad": "Fruchtig",
+            "monochrome": "S/W",
             "neutral": "Neutral",
-            "rainbow": "Regenbo.",
-            "content": "Content",
+            "rainbow": "Regenbogen",
+            "content": "Bild",
         }
         for index, (value, label) in enumerate(ui.THEME_VARIANTS):
             button = self.pill(

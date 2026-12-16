@@ -17,7 +17,8 @@ mkdir -p "$STATE"
   "alpha": 0.88,
   "font": "Noto Sans, JetBrainsMono Nerd Font Propo",
   "weight": 500,
-  "size": 96
+  "size": 96,
+  "glass": false
 }
 EOF
 
@@ -26,6 +27,16 @@ get_val() { jq -r --arg k "$1" '.[$k] // empty' "$CFG"; }
 set_val() {
 	local key=$1 val=$2
 	case $key in
+	glass)
+		case $val in
+		on | true | 1) val=true ;;
+		off | false | 0) val=false ;;
+		*) echo "glass on/off" >&2; return 1 ;;
+		esac
+		tmp=$(mktemp)
+		jq --arg k "$key" --argjson v "$val" '.[$k] = $v' "$CFG" >"$tmp" && mv "$tmp" "$CFG"
+		return 0
+		;;
 	radius) [[ $val =~ ^[0-9]+$ ]] && ((val <= 40)) || { echo "radius 0-40" >&2; return 1; } ;;
 	alpha) [[ $val =~ ^[0-9]*\.?[0-9]+$ ]] || { echo "alpha 0.2-1.0" >&2; return 1; } ;;
 	weight) [[ $val =~ ^[0-9]+$ ]] || { echo "weight 300-800" >&2; return 1; } ;;
@@ -40,12 +51,13 @@ set_val() {
 }
 
 render() {
-	local radius alpha font weight size
+	local radius alpha font weight size glass glass_tpl
 	radius=$(get_val radius); radius=${radius:-20}
 	alpha=$(get_val alpha); alpha=${alpha:-0.88}
 	font=$(get_val font); font=${font:-JetBrainsMono Nerd Font Propo}
 	weight=$(get_val weight); weight=${weight:-500}
 	size=$(get_val size); size=${size:-96}
+	glass=$(get_val glass); glass=${glass:-false}
 
 	sed -e "s|__RADIUS__|$radius|g" \
 		-e "s|__ALPHA__|$alpha|g" \
@@ -53,11 +65,18 @@ render() {
 		-e "s|__WEIGHT__|$weight|g" \
 		-e "s|__FONTSIZE__|$size|g" \
 		"$TPL" >"$OUT"
+	if [ "$glass" = "true" ]; then
+		glass_tpl="$RICE_DIR/config/waybar/glass.css.in"
+		if [ -f "$glass_tpl" ]; then
+			sed -e "s|__RADIUS__|$radius|g" -e "s|__ALPHA__|$alpha|g" \
+				"$glass_tpl" >>"$OUT"
+		fi
+	fi
 
 	if pgrep -x waybar >/dev/null; then
 		pkill -SIGUSR2 waybar 2>/dev/null || true
 	fi
-	echo "Darstellung: radius ${radius}px, Deckkraft ${alpha}, Schrift ${size}% / ${weight}"
+	echo "Darstellung: radius ${radius}px, Deckkraft ${alpha}, Schrift ${size}% / ${weight}, Liquid Glass: $([ "$glass" = "true" ] && echo an || echo aus)"
 }
 
 case ${1:-render} in
@@ -75,7 +94,8 @@ reset)
   "alpha": 0.88,
   "font": "Noto Sans, JetBrainsMono Nerd Font Propo",
   "weight": 500,
-  "size": 96
+  "size": 96,
+  "glass": false
 }
 EOF
 	render

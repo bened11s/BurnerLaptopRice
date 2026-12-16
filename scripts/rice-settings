@@ -71,16 +71,16 @@ state_monitor() {
 
 state_theme_variant_label() {
 	case "${1:-auto}" in
-	auto) echo "Auto" ;;
-	tonalspot) echo "Tonal Spot" ;;
-	vibrant) echo "Vibrant" ;;
-	expressive) echo "Expressive" ;;
-	fidelity) echo "Fidelity" ;;
-	fruitsalad) echo "Fruit Salad" ;;
-	monochrome) echo "Monochrom" ;;
+	auto) echo "Automatisch" ;;
+	tonalspot) echo "Sanfte Töne" ;;
+	vibrant) echo "Lebendig" ;;
+	expressive) echo "Ausdrucksstark" ;;
+	fidelity) echo "Naturgetreu" ;;
+	fruitsalad) echo "Fruchtig" ;;
+	monochrome) echo "Schwarz-Weiß" ;;
 	neutral) echo "Neutral" ;;
 	rainbow) echo "Regenbogen" ;;
-	content) echo "Content" ;;
+	content) echo "Bildbasiert" ;;
 	*) echo "$1" ;;
 	esac
 }
@@ -89,7 +89,7 @@ state_theme_mode() {
 	local v
 	v=$(jq -r '.mode // "auto"' "$STATE/theme.json" 2>/dev/null) || v="auto"
 	case "$v" in
-	auto) echo "Auto" ;;
+	auto) echo "Automatisch" ;;
 	dark) echo "Dunkel" ;;
 	light) echo "Hell" ;;
 	*) echo "$v" ;;
@@ -250,32 +250,32 @@ EOF
 
 page_theme_variant() {
 	cat <<EOF
-󰒆  Auto (smart aus dem Bild)|theme-variant-auto
-󰏘  Tonal Spot|theme-variant-tonalspot
-󰏘  Vibrant|theme-variant-vibrant
-󰏘  Expressive|theme-variant-expressive
-󰏘  Fidelity|theme-variant-fidelity
-󰏘  Fruit Salad|theme-variant-fruitsalad
-󰏘  Monochrom|theme-variant-monochrome
+󰒆  Automatisch (smart aus dem Bild)|theme-variant-auto
+󰏘  Sanfte Töne|theme-variant-tonalspot
+󰏘  Lebendig|theme-variant-vibrant
+󰏘  Ausdrucksstark|theme-variant-expressive
+󰏘  Naturgetreu|theme-variant-fidelity
+󰏘  Fruchtig|theme-variant-fruitsalad
+󰏘  Schwarz-Weiß|theme-variant-monochrome
 󰏘  Neutral|theme-variant-neutral
 󰏘  Regenbogen|theme-variant-rainbow
-󰏘  Content|theme-variant-content
+󰏘  Bildbasiert|theme-variant-content
 󰁍  Zurück|menu:theme
 EOF
 }
 
 page_theme_wall() {
 	cat <<EOF
-󰒆  Auto (globaler Stil)|theme-wall-auto
-󰏘  Tonal Spot|theme-wall-tonalspot
-󰏘  Vibrant|theme-wall-vibrant
-󰏘  Expressive|theme-wall-expressive
-󰏘  Fidelity|theme-wall-fidelity
-󰏘  Fruit Salad|theme-wall-fruitsalad
-󰏘  Monochrom|theme-wall-monochrome
+󰒆  Automatisch (globaler Stil)|theme-wall-auto
+󰏘  Sanfte Töne|theme-wall-tonalspot
+󰏘  Lebendig|theme-wall-vibrant
+󰏘  Ausdrucksstark|theme-wall-expressive
+󰏘  Naturgetreu|theme-wall-fidelity
+󰏘  Fruchtig|theme-wall-fruitsalad
+󰏘  Schwarz-Weiß|theme-wall-monochrome
 󰏘  Neutral|theme-wall-neutral
 󰏘  Regenbogen|theme-wall-rainbow
-󰏘  Content|theme-wall-content
+󰏘  Bildbasiert|theme-wall-content
 󰁍  Zurück|menu:theme
 EOF
 }
