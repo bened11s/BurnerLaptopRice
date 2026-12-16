@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  rice-power-auto – Energieprofil automatisch nach Stromquelle umschalten
+#
+#    Netz (AC) -> performance   (Auslastung, CPU-Boost an)
+#    Akku       -> power-saver  (Stromsparen, CPU-Boost aus)
+#
+#  Läuft als Benutzer-Dienst burner-power-auto (systemd-run, von rice-switch
+#  gestartet) und prüft die Stromquelle alle 2 s. Bei Wechsel oder wenn ein
+#  anderes Profil gesetzt wurde, wird das passende Profil erneut angewendet.
+#  Getestet mit RICE_POWER_SUPPLY_ROOT=<fake-sysfs>, RICE_POWER_DRY_RUN=1,
+#  RICE_POWER_AUTO_INTERVAL=0.2 und RICE_POWER_AUTO_NOTIFY=0.
+# ===========================================================================
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/burner-rice"
+PROFILE="${RICE_POWER_PROFILE_BIN:-$RICE_DIR/scripts/rice-power-profile}"
+INTERVAL="${RICE_POWER_AUTO_INTERVAL:-2}"
+NOTIFY="${RICE_POWER_AUTO_NOTIFY:-1}"
+LOG="${RICE_POWER_AUTO_LOG:-$STATE_DIR/power-auto.log}"
+
+mkdir -p "$STATE_DIR"
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG"; }
+trap 'log "beendet"; exit 0' TERM INT
+
+log "gestartet (Intervall ${INTERVAL}s)"
+first=1
+while :; do
+	source=$("$PROFILE" source 2>/dev/null || true)
+	case "$source" in
+		battery)
+			want="power-saver"
+			msg="Akku: Stromsparen"
+			;;
+		ac)
+			want="performance"
+			msg="Netz: Auslastung"
+			;;
+		*)
+			log "Stromquelle unklar (${source:-leer}) -> uebersprungen"
+			sleep "$INTERVAL"
+			continue
+			;;
+	esac
+
+	have=""
+	[ -r "$STATE_DIR/power-profile" ] && have=$(tr -d '[:space:]' <"$STATE_DIR/power-profile" 2>/dev/null || true)
+	if [ "$have" != "$want" ]; then
+		if "$PROFILE" set "$want" >/dev/null 2>&1; then
+			log "Stromquelle $source -> $want"
+			if [ "$first" -eq 0 ] && [ "$NOTIFY" = 1 ]; then
+				notify-send -a Rice -i preferences-system "Energieprofil" "$msg" 2>/dev/null || true
+			fi
+		else
+			log "Profil $want konnte nicht gesetzt werden"
+		fi
+	else
+		# Hardware/PPD angleichen, falls sich etwas anderes eingemischt hat.
+		"$PROFILE" get >/dev/null 2>&1 || true
+	fi
+	first=0
+	sleep "$INTERVAL"
+done

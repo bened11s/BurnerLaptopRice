@@ -2,6 +2,7 @@
 # Cinder · Energieprofil
 # get     -> "<icon> <profil>" (für waybar)
 # bar     -> wie get, aber nur im Akkubetrieb (an Netz leer -> waybar blendet aus)
+# source  -> "ac" oder "battery" (Systembatterie, keine Controller-Akkus)
 # next    -> nächstes Profil (performance -> balanced -> power-saver -> …)
 # set X   -> performance|balanced|power-saver
 #
@@ -9,12 +10,18 @@
 # (PlatformDriver: placeholder, amd_pstate fehlt). Dann übernimmt ein Fallback
 # direkt CPU-Governor und Boost; der Wunschzustand liegt in
 # $STATE/power-profile und wird bei get/bar automatisch wiederhergestellt.
+# rice-power-auto schaltet automatisch: Netz -> performance, Akku -> power-saver.
+#
+# Tests: RICE_POWER_SUPPLY_ROOT=/tmp/fake-sysfs und RICE_POWER_DRY_RUN=1
+# verhindern Schreibzugriffe auf die echte CPU.
 set -uo pipefail
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/burner-rice"
 STATE_FILE="$STATE_DIR/power-profile"
 DEFAULT_PROFILE="performance"
 BOOST_FILE="/sys/devices/system/cpu/cpufreq/boost"
+POWER_ROOT="${RICE_POWER_SUPPLY_ROOT:-/sys/class/power_supply}"
+DRY_RUN="${RICE_POWER_DRY_RUN:-0}"
 
 icon() {
 	case "$1" in
@@ -39,24 +46,40 @@ write_state() {
 	printf '%s\n' "$1" >"$STATE_FILE" 2>/dev/null || true
 }
 
-# Läuft der Laptop gerade auf Akku? (0 = ja, 1 = nein)
-on_battery() {
+# Stromquelle ermitteln: "ac" oder "battery".
+# Maßgeblich sind Mains-Supplies (ACAD). Batterien mit scope=Device sind
+# Peripherie (z. B. DualSense-Controller) und dürfen den Laptop nicht als
+# "auf Akku" erkennen lassen. Nur wenn es keinen Mains-Eintrag gibt, zählt
+# die Systembatterie (Discharging).
+power_source() {
 	if [ -n "${RICE_POWER_ON_BATTERY:-}" ]; then
-		[ "$RICE_POWER_ON_BATTERY" = 1 ] && return 0 || return 1
+		if [ "$RICE_POWER_ON_BATTERY" = 1 ]; then printf 'battery'; else printf 'ac'; fi
+		return 0
 	fi
-	local ac=1 bat=1 f type online status
-	for f in /sys/class/power_supply/*; do
+	local f type scope online status mains=0 bat_discharging=0 system_bat=0
+	for f in "$POWER_ROOT"/*; do
 		[ -d "$f" ] || continue
 		type=$(cat "$f/type" 2>/dev/null || true)
-		if [ "$type" = "Battery" ]; then
-			status=$(cat "$f/status" 2>/dev/null || true)
-			[ "$status" = "Discharging" ] && bat=0
-		elif [ -r "$f/online" ]; then
+		scope=$(cat "$f/scope" 2>/dev/null || true)
+		[ "$scope" = "Device" ] && continue
+		if [ "$type" = "Mains" ] && [ -r "$f/online" ]; then
+			mains=1
 			online=$(cat "$f/online" 2>/dev/null || true)
-			[ "$online" = "1" ] && ac=0
+			if [ "$online" = "1" ]; then printf 'ac'; return 0; fi
+		elif [ "$type" = "Battery" ]; then
+			system_bat=1
+			status=$(cat "$f/status" 2>/dev/null || true)
+			[ "$status" = "Discharging" ] && bat_discharging=1
 		fi
 	done
-	[ "$bat" -eq 0 ] && [ "$ac" -ne 0 ]
+	if [ "$mains" -eq 1 ]; then printf 'battery'; return 0; fi
+	if [ "$system_bat" -eq 1 ] && [ "$bat_discharging" -eq 1 ]; then printf 'battery'; return 0; fi
+	printf 'ac'
+}
+
+# Läuft der Laptop gerade auf Akku? (0 = ja, 1 = nein)
+on_battery() {
+	[ "$(power_source)" = "battery" ]
 }
 
 ppd_has_profile() {
@@ -140,6 +163,10 @@ profile_matches() {
 apply_profile() {
 	local p="$1"
 	valid "$p" || return 2
+	if [ "$DRY_RUN" = 1 ]; then
+		write_state "$p"
+		return 0
+	fi
 	if ppd_has_profile "$p"; then
 		powerprofilesctl set "$p" >/dev/null 2>&1 || true
 	elif ppd_has_profile balanced; then
@@ -178,6 +205,9 @@ case "${1:-get}" in
 	bar)
 		on_battery && show_get
 		;;
+	source)
+		printf '%s\n' "$(power_source)"
+		;;
 	next)
 		cur=$(read_state)
 		case "$cur" in
@@ -194,7 +224,7 @@ case "${1:-get}" in
 		apply_profile "$2"
 		;;
 	*)
-		echo "usage: rice-power-profile [get|bar|next|set <profil>]" >&2
+		echo "usage: rice-power-profile [get|bar|source|next|set <profil>]" >&2
 		exit 2
 		;;
 esac

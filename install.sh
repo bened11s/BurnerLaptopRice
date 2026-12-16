@@ -36,6 +36,7 @@ if [ "${1:-}" = "--uninstall" ]; then
 	systemctl --user stop burner-lockguard.service >/dev/null 2>&1 || true
 	systemctl --user stop burner-monitor-guard.service >/dev/null 2>&1 || true
 	systemctl --user stop burner-display-auto.service >/dev/null 2>&1 || true
+	systemctl --user stop burner-power-auto.service >/dev/null 2>&1 || true
 	[ -x "$DEST/scripts/rice-wall" ] && "$DEST/scripts/rice-wall" --gtk-off >/dev/null 2>&1 || true
 	FISH_CFG="$HOME/.config/fish/config.fish"
 	if [ -f "$FISH_CFG" ]; then
@@ -49,7 +50,7 @@ if [ "${1:-}" = "--uninstall" ]; then
 	pkill -x hypridle 2>/dev/null || true
 	pkill -x awww-daemon 2>/dev/null || true
 	rm -rf "$DEST"
-	for f in rice-switch rice-wall rice-theme rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-wallhaven rice-monitor-guard rice-display-auto rice-doctor rice-update rice-backup rice-power-profile rice-smoke; do
+	for f in rice-switch rice-wall rice-theme rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-wallhaven rice-monitor-guard rice-display-auto rice-power-auto rice-doctor rice-update rice-backup rice-power-profile rice-smoke; do
 		[ -L "$BIN/$f" ] && rm -f "$BIN/$f"
 	done
 
@@ -90,7 +91,7 @@ fi
 
 echo "==> Skripte ausfuehrbar machen"
 chmod +x "$DEST"/scripts/* "$DEST"/config/hypr/scripts/*.sh
-for f in rice-switch rice-wall rice-theme rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-wallhaven rice-monitor-guard rice-display-auto rice-doctor rice-update rice-backup rice-power-profile rice-smoke; do
+for f in rice-switch rice-wall rice-theme rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-wallhaven rice-monitor-guard rice-display-auto rice-power-auto rice-doctor rice-update rice-backup rice-power-profile rice-smoke; do
 	ln -sfn "$DEST/scripts/$f" "$BIN/$f"
 done
 

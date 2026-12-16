@@ -39,7 +39,7 @@ Hyprland 0.57+**.
 | **Selbsttest** | `rice-doctor` prüft Abhängigkeiten, Config, Dienste, Bildschirme, Wallpaper und Befehle; `--fix` repariert, was es reparieren kann (Dienste, eingefrorene Bildschirme, Wallpaper, Verlinkung) |
 | **Funktionstest** | `rice-smoke` testet die Werkzeuge einmal echt durch (Tastenkürzel, Emoji, Darstellung, Leiste, Energieprofil, Monitorprofile, Wallpaper, Sicherung, Update, kurze Testaufnahme); `--quick` lässt Aufnahme und Update aus |
 | **Update** | `rice-update` sichert vorher automatisch, holt Änderungen aus dem Repo, installiert sie, lädt die Rice neu und prüft sie; `--check` fragt nur nach |
-| **Energie** | Energieprofil in der Leiste (`rice-power-profile`): nur im Akkubetrieb sichtbar, Standard Auslastung; Klick schaltet Auslastung → Ausgewogen → Stromsparen. Wo `power-profiles-daemon` kein Performance anbietet, regelt der Fallback CPU-Governor und Boost direkt |
+| **Energie** | Automatisch per `rice-power-auto` (Dienst `burner-power-auto`): **Netz → Auslastung** (`performance`), **Akku → Stromsparen** (`power-saver`, CPU-Boost aus). Das Profil-Symbol in der Leiste (`rice-power-profile`) erscheint nur im Akkubetrieb. Wo `power-profiles-daemon` kein Performance anbietet, regelt der Fallback CPU-Governor und Boost direkt; Controller-/Funk-Akkus werden dabei nicht als Laptop-Akku gewertet |
 | **Bildschirme** | `rice-display-auto` schaltet das Laptop-Panel aus, sobald ein externer Monitor (Dock, HDMI, DP, DVI) verbunden ist, und sofort wieder an, wenn keiner mehr da ist |
 | **Sicherung** | `rice-backup` archiviert Config, Skripte und Einstellungen nach `~/.local/state/burner-rice/backups/`; `--restore latest` spielt sie zurück und installiert neu |
 
@@ -241,7 +241,7 @@ config/
   matugen/     config + Templates für alle Farbdateien
 scripts/       rice-switch, rice-wall, rice-theme, rice-wallhaven(+wallhaven.py), rice-settings(-gui), rice-appearance, rice-bar,
                rice-power, rice-kill, rice-doctor, rice-smoke, rice-update,
-               rice-backup, rice-power-profile,
+               rice-backup, rice-power-profile, rice-power-auto,
                rice-waybar, rice-bluetooth, rice-wifi, rice-toggle, rice-record,
                rice-emoji, rice-keybinds, rice-monitors, rice-monitor-guard,
                rice-display-auto, rice-lockguard, rice-unlock

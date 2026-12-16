@@ -1,5 +1,20 @@
 # Änderungen
 
+## v1.6.0
+
+- **Energie-Automatik** (`rice-power-auto`, Dienst `burner-power-auto`): Am Netz
+  gilt automatisch `performance` (CPU-Governor `performance`, Boost an), im
+  Akkubetrieb `power-saver` (Governor `powersave`, Boost aus). Der Wächter
+  startet mit der Rice über `rice-switch`, prüft alle 2 s und stellt das Profil
+  auch wieder her, wenn es manuell oder von PPD geändert wurde.
+- **Stromquellen-Erkennung korrigiert**: `rice-power-profile source` liefert
+  `ac`/`battery` und richtet sich nach den Mains-Supplies (ACAD); Akkus mit
+  `scope=Device` (z. B. DualSense-Controller) zählen nicht mehr als Laptop-Akku.
+  Dadurch ist das Profil-Symbol im Netzbetrieb wirklich ausgeblendet.
+- Manuelles Klick-Wechseln in Leiste/Einstellungen entfällt (die Automatik
+  setzt das passende Profil durch); `rice-settings`-Beschreibung und
+  `rice-doctor`/`rice-smoke` entsprechend angepasst.
+
 ## v1.5.1
 
 - **Energieprofil**: wird in der Leiste nur noch im Akkubetrieb angezeigt und

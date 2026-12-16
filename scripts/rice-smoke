@@ -56,6 +56,8 @@ if [ "$s" = "true" ] || [ "$s" = "false" ]; then pass "Leisten-Einstellungen les
 # Energieprofil
 p=$("$SCRIPTS/rice-power-profile" get 2>/dev/null)
 case "$p" in *performance*|*balanced*|*power-saver*) pass "Energieprofil: ${p}";; *) bad "Energieprofil nicht lesbar";; esac
+src=$("$SCRIPTS/rice-power-profile" source 2>/dev/null)
+case "$src" in ac|battery) pass "Stromquelle erkannt: $src";; *) bad "Stromquelle nicht erkennbar";; esac
 
 # Monitor-Profile
 if "$SCRIPTS/rice-monitors" list >/dev/null 2>&1; then pass "Monitorprofile auflistbar"; else bad "rice-monitors list fehlgeschlagen"; fi

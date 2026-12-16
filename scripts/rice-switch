@@ -128,6 +128,14 @@ start_burner_apps() {
 			"$RICE_DIR/scripts/rice-display-auto" \
 			|| nohup "$RICE_DIR/scripts/rice-display-auto" >"$STATE/display-auto.log" 2>&1 &
 	fi
+
+	# Energieprofil automatisch: Netz -> performance, Akku -> power-saver
+	if ! systemctl --user is-active --quiet burner-power-auto.service 2>/dev/null; then
+		systemd-run --user --unit=burner-power-auto --collect --quiet \
+			--property=Restart=always --property=RestartSec=3 \
+			"$RICE_DIR/scripts/rice-power-auto" \
+			|| nohup "$RICE_DIR/scripts/rice-power-auto" >"$STATE/power-auto.log" 2>&1 &
+	fi
 }
 
 stop_burner_apps() {
@@ -139,9 +147,11 @@ stop_burner_apps() {
 	systemctl --user stop burner-lockguard.service >/dev/null 2>&1
 	systemctl --user stop burner-monitor-guard.service >/dev/null 2>&1
 	systemctl --user stop burner-display-auto.service >/dev/null 2>&1
+	systemctl --user stop burner-power-auto.service >/dev/null 2>&1
 	pkill -fx ".*/rice-lockguard" 2>/dev/null
 	pkill -fx ".*/rice-monitor-guard" 2>/dev/null
 	pkill -fx ".*/rice-display-auto" 2>/dev/null
+	pkill -fx ".*/rice-power-auto" 2>/dev/null
 	pkill -x hypridle 2>/dev/null
 	pkill -x awww-daemon 2>/dev/null
 	sleep 0.3

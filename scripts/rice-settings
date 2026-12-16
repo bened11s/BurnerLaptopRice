@@ -172,7 +172,6 @@ run_action() {
 		doctor-fix)       kitty -e "$SCRIPTS/rice-doctor" --fix ;;
 		backup)           local f; f=$("$SCRIPTS/rice-backup"); notify "Sicherung erstellt" "$(basename "$f")" ;;
 		backup-list)      kitty -e "$SCRIPTS/rice-backup" --list ;;
-		power-next)       "$SCRIPTS/rice-power-profile" next ;;
 		update)           kitty -e "$SCRIPTS/rice-update" ;;
 		appr-radius-12)   "$SCRIPTS/rice-appearance" set radius 12 ;;
 		appr-radius-16)   "$SCRIPTS/rice-appearance" set radius 16 ;;
@@ -388,7 +387,6 @@ page_system() {
 󰒃  Reparieren|doctor-fix
 󱑤  Sichern|backup
 󱑤  Sicherungen ansehen|backup-list
-󰓅  Energieprofil wechseln|power-next
 󰚰  Update installieren|update
 󰁍  Zurück|back
 EOF
