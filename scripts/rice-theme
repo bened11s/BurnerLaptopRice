@@ -30,7 +30,8 @@ CURRENT="$STATE/current_wallpaper"
 THEME_FILE="$STATE/theme.json"
 VARIANTS_FILE="$STATE/variants.json"
 CURRENT_FILE="$STATE/theme-current.json"
-PREFER="${MATUGEN_PREFER:-lightness}"
+SOURCE_INDEX="${MATUGEN_SOURCE_INDEX:-0}"
+[[ "$SOURCE_INDEX" =~ ^[0-4]$ ]] || SOURCE_INDEX=0
 
 VARIANTS=(tonalspot vibrant expressive fidelity fruitsalad monochrome neutral rainbow content)
 
@@ -245,7 +246,8 @@ cmd_random() {
 }
 
 cmd_preview() {
-	local img variant mode pin mt mm raw tmp err line resolved_mode resolved_variant
+	local img variant mode pin mt mm raw tmp line resolved_mode resolved_variant
+	local -a select
 	img=$(abs_image "${1:-}") || {
 		echo "rice-theme: Bild fehlt" >&2
 		exit 1
@@ -274,8 +276,14 @@ cmd_preview() {
 	fi
 	mt=$(matugen_type "$variant")
 	mm=$(matugen_mode "$mode")
+	# Gleiche Farbquelle wie rice-wall: dominante Bildfarbe (Index 0).
+	if [ -n "${MATUGEN_PREFER:-}" ]; then
+		select=(--prefer "$MATUGEN_PREFER")
+	else
+		select=(--source-color-index "$SOURCE_INDEX")
+	fi
 	tmp=$(mktemp "$STATE/.preview.XXXXXX") || exit 1
-	if ! raw=$(matugen -v image "$img" -t "$mt" -m "$mm" --prefer "$PREFER" --dry-run -j hex 2>"$tmp"); then
+	if ! raw=$(matugen -v image "$img" -t "$mt" -m "$mm" "${select[@]}" --dry-run -j hex 2>"$tmp"); then
 		rm -f "$tmp"
 		echo "rice-theme: matugen konnte aus $img keine Palette bauen" >&2
 		exit 1

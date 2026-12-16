@@ -115,7 +115,8 @@ Wallpaper-Quellen: `wallpapers/`, `~/Pictures/wallpapers`,
 
 Das Farbschema folgt dem Wallpaper wie in der Hyprland-Rice: `rice-theme`
 steuert Modus (Auto/Hell/Dunkel) und Material-You-Stil und erzeugt die Palette
-mit matugen neu. Im Einstellungsfenster unter *Aussehen* und im rofi-Menü unter
+mit matugen neu. Als Farbquelle dient die dominante Farbe des Wallpapers,
+damit Hintergrund und Akzente zum Gesamtbild passen. Im Einstellungsfenster unter *Aussehen* und im rofi-Menü unter
 *Theme* gibt es Swatches, Stil-Chips und einen Zufalls-Button.
 
 ```bash
@@ -127,10 +128,17 @@ rice-theme random                    # zufälliger Stil + Modus
 rice-theme preview <bild> [stil] [modus]   # Vorschau-Palette als JSON
 ```
 
-Stile: `auto`, `tonalspot`, `vibrant`, `expressive`, `fidelity`, `fruitsalad`,
-`monochrome`, `neutral`, `rainbow`, `content`. `auto` überlässt Modus und Stil
-matugens Smart-Modus (`scheme-smart`); ein Pin pro Wallpaper steht in
-`~/.local/state/burner-rice/variants.json` und gewinnt über den globalen Stil.
+Stile (Anzeigename mit unverändertem Schlüssel für `rice-theme`):
+**Automatisch** (`auto`), **Sanfte Töne** (`tonalspot`), **Lebendig** (`vibrant`),
+**Ausdrucksstark** (`expressive`), **Naturgetreu** (`fidelity`), **Fruchtig** (`fruitsalad`),
+**Schwarz-Weiß** (`monochrome`), **Neutral** (`neutral`), **Regenbogen** (`rainbow`),
+**Bildbasiert** (`content`). `auto` überlässt Modus und Stil matugens Smart-Modus
+(`scheme-smart`); ein Pin pro Wallpaper steht in `~/.local/state/burner-rice/variants.json`
+und gewinnt über den globalen Stil.
+
+Unter **Aussehen → Oberflächenstil** schaltet **Liquid Glass** die Leiste und das
+Einstellungsfenster auf glasige, transluzente Karten mit Glanzkanten um
+(`rice-appearance set glass on`).
 Auch die Wallhaven-Suche zeigt unten eine Live-Palette und die Stil-Chips für
 den ausgewählten Treffer.
 
@@ -274,8 +282,10 @@ bleiben.
 
 ## Anpassen
 
-* Farben nach Geschmack: `MATUGEN_PREFER=lightness|saturation|darkness|value|…`
-  vor `rice-wall` setzen.
+* Farbquelle nach Geschmack: Standard ist die dominante Bildfarbe
+  (`MATUGEN_SOURCE_INDEX=0`, `1`–`4` = weitere Kandidaten). Mit
+  `MATUGEN_PREFER=lightness|saturation|darkness|value|…` lässt sich stattdessen
+  matugens Auswahlpräferenz erzwingen; vor `rice-wall` setzen.
 * Andere Geräte/Monitore: `hl.monitor` in `config/hypr/hyprland.lua`.
 * Keybinds: `config/hypr/keybinds.lua` – `bind()` räumt die alte Belegung
   derselben Tastenkombination automatisch weg.

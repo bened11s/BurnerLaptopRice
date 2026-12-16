@@ -18,7 +18,8 @@ STATE="$HOME/.local/state/burner-rice"
 CURRENT="$STATE/current_wallpaper"
 FAV="$STATE/favorites"
 WALL_DIRS=("$RICE_DIR/wallpapers" "$HOME/Pictures/wallpapers" "$HOME/Pictures/Wallpapers/Wallhaven")
-GEN_PREFER="${MATUGEN_PREFER:-lightness}"
+GEN_SOURCE_INDEX="${MATUGEN_SOURCE_INDEX:-0}"
+[[ "$GEN_SOURCE_INDEX" =~ ^[0-4]$ ]] || GEN_SOURCE_INDEX=0
 
 mkdir -p "$STATE"
 
@@ -71,6 +72,7 @@ output_path = '$HOME/.config/gtk-4.0/burner-colors.css'
 EOF
 
 	local resolved mode variant mt mm log line resolved_mode resolved_variant
+	local -a select
 	resolved=$("$RICE_DIR/scripts/rice-theme" resolve "$img" 2>/dev/null) ||
 		resolved='{"mode":"auto","variant":"auto","matugen_type":"scheme-smart","matugen_mode":"smart","pinned":null}'
 	mode=$(printf '%s' "$resolved" | jq -r '.mode // "auto"')
@@ -78,8 +80,14 @@ EOF
 	mt=$(printf '%s' "$resolved" | jq -r '.matugen_type // "scheme-smart"')
 	mm=$(printf '%s' "$resolved" | jq -r '.matugen_mode // "smart"')
 	log="$STATE/.matugen.$$.log"
+	# Standard: dominante Farbe des Wallpapers statt der hellsten Teilflaeche.
+	if [ -n "${MATUGEN_PREFER:-}" ]; then
+		select=(--prefer "$MATUGEN_PREFER")
+	else
+		select=(--source-color-index "$GEN_SOURCE_INDEX")
+	fi
 
-	if matugen image "$img" -c "$cfg" -t "$mt" -m "$mm" --prefer "$GEN_PREFER" -v >/dev/null 2>"$log"; then
+	if matugen image "$img" -c "$cfg" -t "$mt" -m "$mm" "${select[@]}" -v >/dev/null 2>"$log"; then
 		# matugen meldet im Log den tatsaechlich aufgeloesten Stil
 		# (bei auto/smart erst zur Laufzeit bekannt).
 		line=$(sed -r 's/\x1B\[[0-9;]*[mK]//g' "$log" | grep -m1 'Scheme:' || true)
