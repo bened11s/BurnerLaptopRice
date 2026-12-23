@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+- **Einstellungsfenster (UX/Barrierefreiheit)**: sichtbare Fokus-Ringe auf allen
+  interaktiven Elementen (Buttons, Schalter, Auswahlfelder, Suchfeld,
+  Navigationsliste) für die Tastaturbedienung; kleine Beschriftungen
+  (Abschnittstitel, Untertitel, Monitor-Kacheln) vergrößert und auf
+  `on_surface_variant` statt `outline` umgestellt für besseren Kontrast;
+  Chip-Auswahlflächen etwas größer für leichtere Bedienung.
+
 - **Gaming-Modus** (`rice-game`): ein Schalter, der fürs Spielen das Energieprofil
   auf `performance` hebt, Benachrichtigungen stumm schaltet (do-not-disturb) und
   dabei die Energie-Automatik pausiert, damit das Profil hält. Beim Ausschalten

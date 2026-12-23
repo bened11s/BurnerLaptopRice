@@ -240,7 +240,7 @@ headerbar windowcontrols button:active {{
     color: {c['on_surface']};
 }}
 .app-header-sub {{
-    font-size: 0.78em;
+    font-size: 0.82em;
     color: {c['on_surface_variant']};
 }}
 .sidebar {{
@@ -292,9 +292,10 @@ entry:focus {{
     min-height: 0;
 }}
 .nav-section-label {{
-    font-size: 0.72em;
+    font-size: 0.76em;
     font-weight: 700;
-    color: {c['outline']};
+    letter-spacing: 0.04em;
+    color: {c['on_surface_variant']};
 }}
 .nav-icon {{
     min-width: 34px;
@@ -320,7 +321,7 @@ entry:focus {{
     font-size: 0.84em;
 }}
 .nav .subtitle {{
-    font-size: 0.78em;
+    font-size: 0.82em;
 }}
 .card {{
     background-color: {c['surface_container_low']};
@@ -398,7 +399,8 @@ button.pill.active:hover {{
     background-color: alpha({c['primary']}, 0.32);
 }}
 button.chip {{
-    padding: 4px 12px;
+    padding: 5px 14px;
+    min-height: 28px;
     font-size: 0.9em;
 }}
 .preview {{
@@ -549,7 +551,7 @@ scrollbar slider:hover {{
 }}
 .mon-tile-sub {{
     color: {c['on_surface_variant']};
-    font-size: 0.78em;
+    font-size: 0.82em;
 }}
 .mon-hint {{
     color: {c['on_surface_variant']};
@@ -1224,6 +1226,44 @@ def surface_css(style: str, palette: dict) -> str:
     return ""
 
 
+def focus_css(palette: dict) -> str:
+    """Sichtbare Fokus-Ringe fuer die Tastaturnavigation.
+
+    Die Oberflaechen-CSS setzt bei Buttons `box-shadow: none` und eigene
+    Rahmen – damit verschwindet der Standard-Fokusring von Adwaita. Dieser
+    Block stellt ihn fuer alle interaktiven Elemente wieder her, damit die
+    Bedienung per Tastatur jederzeit sichtbar bleibt (WCAG 2.4.7).
+    """
+    c = palette
+    return f"""
+/* Fokus-Ringe: sichtbare Tastaturnavigation auf allen interaktiven Elementen */
+button:focus-visible,
+entry:focus-visible,
+searchbar:focus-visible,
+searchentry:focus-visible,
+dropdown > button:focus-visible,
+switch:focus-visible,
+scale:focus-visible,
+checkbutton:focus-visible,
+.nav row:focus-visible {{
+    outline: 2px solid {c['primary']};
+    outline-offset: 2px;
+}}
+/* Auf gefuellten Flaechen einen kontrastreichen Ring verwenden */
+button.pill.accent:focus-visible {{
+    outline-color: {c['on_primary']};
+}}
+button.pill.active:focus-visible {{
+    outline-color: {c['on_primary_container']};
+}}
+button.palette-card.active:focus-visible,
+button.surface-card.active:focus-visible {{
+    outline-color: {c['primary']};
+    outline-offset: 3px;
+}}
+"""
+
+
 # --------------------------------------------------------------------------- #
 # Bausteine
 # --------------------------------------------------------------------------- #
@@ -1686,6 +1726,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
         radius = int(self.appearance.get("radius", 20))
         css = build_css(self.palette, radius)
         css += surface_css(surface_style(self.appearance), self.palette)
+        css += focus_css(self.palette)
         if self.css_provider is None:
             provider = Gtk.CssProvider()
             provider.load_from_data(css.encode())
