@@ -192,18 +192,30 @@ cmd_rearm() {
 		out=$(hyprctl -j monitors | jq -r '.[] | select(.focused) | .name')
 	fi
 	[ -n "$out" ] || die "kein Output angegeben"
-	local info
-	info=$(hyprctl -j monitors all | jq -r --arg n "$out" '
-		.[] | select(.name == $n)
-		| "\(.width)x\(.height)@\(.refreshRate | floor) \(.scale) \(.transform) \(.x) \(.y)"')
-	[ -n "$info" ] || die "Output nicht gefunden: $out"
-	local mode scale transform x y
-	read -r mode scale transform x y <<<"$info"
+
+	# Position/Modus NICHT aus dem Live-Zustand lesen: Der ist bei einem
+	# eingefrorenen Monitor oft schon verrutscht, und ihn wieder anzuwenden
+	# hat den Fehler bisher jedes Mal neu zementiert. Stattdessen aus dem
+	# gespeicherten Profil (exakte Mode + Anordnung) holen und am Ende die
+	# autoritative Anordnung aus monitors.lua (rice_apply_monitors) nachziehen.
+	local cfg mode scale transform x y
+	cfg=$(jq -r --arg n "$out" '
+		to_entries[].value[]
+		| select(.name == $n and (.disabled | not))
+		| [.mode, (.scale|tostring), (.transform|tostring), (.x|tostring), (.y|tostring)]
+		| @tsv' "$PROFILES" 2>/dev/null | head -n1)
+
 	hyprctl eval "hl.monitor({output=\"$out\", disabled=true})" >/dev/null 2>&1 || true
 	sleep 1
-	hyprctl eval "hl.monitor({output=\"$out\", disabled=false, mode=\"$mode\", scale=$scale, transform=$transform})" >/dev/null 2>&1 || true
+
+	if [ -n "$cfg" ]; then
+		IFS=$'\t' read -r mode scale transform x y <<<"$cfg"
+		hyprctl eval "hl.monitor({output=\"$out\", disabled=false, mode=\"$mode\", scale=$scale, transform=$transform, position=\"$x,$y\"})" >/dev/null 2>&1 || true
+	else
+		hyprctl eval "hl.monitor({output=\"$out\", disabled=false})" >/dev/null 2>&1 || true
+	fi
 	sleep 1
-	hyprctl eval "hl.monitor({output=\"$out\", disabled=false, mode=\"$mode\", scale=$scale, transform=$transform, position=\"$x,$y\"})" >/dev/null 2>&1 || true
+	hyprctl eval "rice_apply_monitors(true)" >/dev/null 2>&1 || true
 	sleep 0.6
 
 	local wp
@@ -215,7 +227,7 @@ cmd_rearm() {
 	# Workspace-Gruppen/Rules nach dem Monitor-Umbau neu binden, dann Leiste neu
 	hyprctl eval "rice_sync_workspaces()" >/dev/null 2>&1 || true
 	"$RICE_DIR/scripts/rice-waybar" restart >/dev/null 2>&1 || true
-	echo "Output neu aufgebaut: $out ($mode)"
+	echo "Output neu aufgebaut: $out${mode:+ ($mode)}"
 }
 
 cmd_auto() {
