@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # BurnerLaptopRice · Darstellung
 # Schreibt config/waybar/style.css aus style.css.in (Rundung, Deckkraft,
-# Schriftgroesse/-staerke) und laedt waybar neu.
+# Schriftgroesse/-staerke) und laedt bei einem Oberflaechenstil die passende
+# Overlay-Vorlage (glass/aurora/neon/flat) dahinter, danach das Layout-Overlay
+# (insel/notch/leiste/minimal) aus bar.json. Danach waybar neu laden.
+# Stile: standard (Klar), glass (Liquid Glass), aurora (Aurora),
+#        neon (Neon), flat (Flach)
+# Layouts: pillen (Standard), insel, notch, leiste, minimal
 set -euo pipefail
 
 RICE_DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
@@ -18,15 +23,81 @@ mkdir -p "$STATE"
   "font": "Noto Sans, JetBrainsMono Nerd Font Propo",
   "weight": 500,
   "size": 96,
+  "style": "standard",
   "glass": false
 }
 EOF
+
+STYLE_NAMES="standard glass aurora neon flat"
+style_label() {
+	case "$1" in
+	standard) echo "Klar" ;;
+	glass) echo "Liquid Glass" ;;
+	aurora) echo "Aurora" ;;
+	neon) echo "Neon" ;;
+	flat) echo "Flach" ;;
+	*) echo "$1" ;;
+	esac
+}
+
+effective_style() {
+	local style
+	style=$(jq -r '.style // empty' "$CFG" 2>/dev/null || true)
+	if [ -z "$style" ]; then
+		if [ "$(jq -r '.glass // false' "$CFG" 2>/dev/null || true)" = "true" ]; then
+			style=glass
+		else
+			style=standard
+		fi
+	fi
+	case "$style" in
+	standard | glass | aurora | neon | flat) printf '%s\n' "$style" ;;
+	*) printf 'standard\n' ;;
+	esac
+}
+
+layout_of() {
+	local layout
+	layout=$(jq -r '.layout // "pillen"' "$STATE/bar.json" 2>/dev/null || true)
+	case "$layout" in
+	pillen | insel | notch | leiste | minimal) printf '%s\n' "$layout" ;;
+	*) printf 'pillen\n' ;;
+	esac
+}
+
+layout_label() {
+	case "$1" in
+	pillen) echo "Pillen" ;;
+	insel) echo "Dynamic Island" ;;
+	notch) echo "Notch" ;;
+	leiste) echo "Leiste" ;;
+	minimal) echo "Minimal" ;;
+	*) echo "$1" ;;
+	esac
+}
 
 get_val() { jq -r --arg k "$1" '.[$k] // empty' "$CFG"; }
 
 set_val() {
 	local key=$1 val=$2
 	case $key in
+	style)
+		case "$val" in
+		standard | klar | off | 0) val=standard ;;
+		glass | liquid-glass | on | 1) val=glass ;;
+		aurora) val=aurora ;;
+		neon) val=neon ;;
+		flat | flach) val=flat ;;
+		*)
+			echo "style muss einer von: $STYLE_NAMES" >&2
+			return 1
+			;;
+		esac
+		tmp=$(mktemp)
+		jq --arg style "$val" --argjson glass "$([ "$val" = glass ] && echo true || echo false)" \
+			'.style = $style | .glass = $glass' "$CFG" >"$tmp" && mv "$tmp" "$CFG"
+		return 0
+		;;
 	glass)
 		case $val in
 		on | true | 1) val=true ;;
@@ -34,7 +105,7 @@ set_val() {
 		*) echo "glass on/off" >&2; return 1 ;;
 		esac
 		tmp=$(mktemp)
-		jq --arg k "$key" --argjson v "$val" '.[$k] = $v' "$CFG" >"$tmp" && mv "$tmp" "$CFG"
+		jq --argjson v "$val" '.glass = $v | .style = (if $v then "glass" else "standard" end)' "$CFG" >"$tmp" && mv "$tmp" "$CFG"
 		return 0
 		;;
 	radius) [[ $val =~ ^[0-9]+$ ]] && ((val <= 40)) || { echo "radius 0-40" >&2; return 1; } ;;
@@ -51,13 +122,14 @@ set_val() {
 }
 
 render() {
-	local radius alpha font weight size glass glass_tpl
+	local radius alpha font weight size style overlay layout layout_overlay
 	radius=$(get_val radius); radius=${radius:-20}
 	alpha=$(get_val alpha); alpha=${alpha:-0.88}
 	font=$(get_val font); font=${font:-JetBrainsMono Nerd Font Propo}
 	weight=$(get_val weight); weight=${weight:-500}
 	size=$(get_val size); size=${size:-96}
-	glass=$(get_val glass); glass=${glass:-false}
+	style=$(effective_style)
+	layout=$(layout_of)
 
 	sed -e "s|__RADIUS__|$radius|g" \
 		-e "s|__ALPHA__|$alpha|g" \
@@ -65,23 +137,38 @@ render() {
 		-e "s|__WEIGHT__|$weight|g" \
 		-e "s|__FONTSIZE__|$size|g" \
 		"$TPL" >"$OUT"
-	if [ "$glass" = "true" ]; then
-		glass_tpl="$RICE_DIR/config/waybar/glass.css.in"
-		if [ -f "$glass_tpl" ]; then
-			sed -e "s|__RADIUS__|$radius|g" -e "s|__ALPHA__|$alpha|g" \
-				"$glass_tpl" >>"$OUT"
-		fi
+	overlay=""
+	case "$style" in
+	glass) overlay="$RICE_DIR/config/waybar/glass.css.in" ;;
+	aurora) overlay="$RICE_DIR/config/waybar/aurora.css.in" ;;
+	neon) overlay="$RICE_DIR/config/waybar/neon.css.in" ;;
+	flat) overlay="$RICE_DIR/config/waybar/flat.css.in" ;;
+	esac
+	if [ -n "$overlay" ] && [ -f "$overlay" ]; then
+		sed -e "s|__RADIUS__|$radius|g" -e "s|__ALPHA__|$alpha|g" \
+			"$overlay" >>"$OUT"
+	fi
+	layout_overlay="$RICE_DIR/config/waybar/layout-${layout}.css.in"
+	if [ "$layout" != "pillen" ] && [ -f "$layout_overlay" ]; then
+		sed -e "s|__RADIUS__|$radius|g" -e "s|__ALPHA__|$alpha|g" \
+			"$layout_overlay" >>"$OUT"
 	fi
 
 	if pgrep -x waybar >/dev/null; then
 		pkill -SIGUSR2 waybar 2>/dev/null || true
 	fi
-	echo "Darstellung: radius ${radius}px, Deckkraft ${alpha}, Schrift ${size}% / ${weight}, Liquid Glass: $([ "$glass" = "true" ] && echo an || echo aus)"
+	echo "Darstellung: radius ${radius}px, Deckkraft ${alpha}, Schrift ${size}% / ${weight}, Oberflächenstil: $(style_label "$style"), Layout: $(layout_label "$layout")"
 }
 
 case ${1:-render} in
 render) render ;;
-get) get_val "${2:?key}" ;;
+get)
+	case "${2:-}" in
+	style) effective_style ;;
+	layout) layout_of ;;
+	*) get_val "${2:?key}" ;;
+	esac
+	;;
 set)
 	set_val "${2:?key}" "${3:?wert}"
 	render
@@ -95,6 +182,7 @@ reset)
   "font": "Noto Sans, JetBrainsMono Nerd Font Propo",
   "weight": 500,
   "size": 96,
+  "style": "standard",
   "glass": false
 }
 EOF

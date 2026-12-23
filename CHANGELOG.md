@@ -1,5 +1,59 @@
 # Änderungen
 
+## Unveröffentlicht
+
+- **Gaming-Modus** (`rice-game`): ein Schalter, der fürs Spielen das Energieprofil
+  auf `performance` hebt, Benachrichtigungen stumm schaltet (do-not-disturb) und
+  dabei die Energie-Automatik pausiert, damit das Profil hält. Beim Ausschalten
+  werden Profil/DND wiederhergestellt und die Automatik neu gestartet. Schalter in
+  der Waybar (`custom/game`), Tastenkürzel `CTRL + SUPER + G`, Eintrag im rofi-Menü
+  und ein Schalter im GTK-Fenster. Zustand in `$STATE/game.json`.
+
+- **Nachtmodus (Blaulichtfilter)** über `hyprsunset` (`rice-night`): Farbtemperatur
+  absenken, um abends die Augen zu schonen. Schalter in der Waybar (`custom/night`,
+  Rechtsklick öffnet die Temperatur-Auswahl), Tastenkürzel `CTRL + SUPER + N`,
+  Einträge im rofi-Menü (`rice-settings`) und ein Schalter im GTK-Fenster
+  (`rice-settings-gui` → Quick Settings). Temperaturvoreinstellungen 3500/4000/4500/5000 K,
+  Zustand in `$STATE/night.json`; beim Ausschalten setzt Hyprland das Gamma automatisch zurück.
+
+- **Oberflächen-Stile überarbeitet** (`rice-appearance set style <stil>`): alle
+  fünf Waybar-Oberflächen neu gestaltet, mit Blick auf schwebende Glas-Pillen,
+  präzise Leuchtkanten, monochrome Flächen und weiche Wallpaper-Verläufe aus
+  aktuellen r/hyprland-Rices. **Klar** (`standard`): mattes Material-You mit
+  klarer Kante, weichem Licht von oben und einem dezenten Wurf. **Liquid
+  Glass** (`glass`): gerauchtes Glas mit schmaler Lichtkante, kühler
+  Transluzenz und Primärton-Schimmer statt grellem Weiß. **Aurora**
+  (`aurora`): mehrstufige Primär-/Sekundär-/Tertiär-Farbwäsche diagonal über
+  die Karten, gehalten durch Surface-Mischungen. **Neon** (`neon`): tiefes
+  Obsidian-Schwarz mit einer präzisen Akzentkante und engem Schein statt
+  breitem Farbnebel. **Flach** (`flat`): deckend und streng monochrom ohne
+  Schatten/Verläufe, aktive Workspaces als invertierter Block. Alle
+  Oberflächen decken Tooltip, Hover, aktive/urgent-Workspaces, Coverbild,
+  Medien-/Statusmodule sowie Warn- und Fehlerzustände ab; die
+  Leisten-Layout-Overlays bleiben kombinierbar.
+- **Leisten-Layouts** (`rice-bar set layout <name>`, Zustand in
+  `$STATE/bar.json`): fünf Formen für die Waybar – **Pillen** (Standard, drei
+  schwebende Karten), **Dynamic Island** (`insel`, schwarze Kapsel in der Mitte
+  mit schwebenden Seitenpillen), **Notch** (`notch`, oben angedockte dunkle
+  Kerbe mit abgerundeten Unterkanten), **Leiste** (`leiste`, durchgehendes
+  Panel über die volle Breite mit Workspaces/System links, Uhr mittig und
+  Status/Medien rechts) und **Minimal** (`minimal`, nur eine kleine dunkle
+  Kapsel mit Workspaces und Uhr). `rice-bar` schreibt Modullisten, Höhe,
+  Abstände und Ränder in `config/waybar/config.jsonc` und startet Waybar bei
+  Layoutwechsel neu; `rice-appearance` hängt das passende Overlay
+  `config/waybar/layout-<name>.css.in` nach dem Oberflächen-Stil an
+  `style.css` (alle Stile kombinierbar). Einstellungsfenster: neue Seite
+  **Leisten-Layout** mit gezeichneten Vorschau-Karten; Rofi-Menü: **Leiste →
+  Leisten-Layout**; `rice-bar get`/`set`/`reset` und `rice-smoke` bleiben
+  kompatibel.
+- **Medienplayer in Textzeichen** (`rice-player`, `SUPER + ALT + P`): eigenes
+  Terminal-Fenster nur für den aktiven MPRIS-Player – Cover als farbiges
+  ASCII-Raster (mit prozeduraler Schallplatte als Fallback), Titel, Künstler,
+  Album, Fortschrittsleiste mit Achtelzeichen, Zeiten/Prozent und animierter
+  Equalizer. Steuerung per Tastatur (Play/Pause, Spulen, Titel, Player-
+  Wechsel, Neu laden); Cover-Cache unter `~/.cache/burner-rice/player/cover`.
+  Dazu Keybind, Fensterregel, `install.sh`-Symlink und `rice-doctor`-Linkprüfung.
+
 ## v1.6.0
 
 - **Energie-Automatik** (`rice-power-auto`, Dienst `burner-power-auto`): Am Netz

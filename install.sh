@@ -4,7 +4,7 @@
 #
 #  Kopiert die Rice nach ~/.local/share/burner-rice und legt die Befehle
 #  rice-switch / rice-wall / rice-wallhaven / rice-power / rice-kill /
-#  rice-waybar / rice-bluetooth / rice-wifi in ~/.local/bin ab. Es werden
+#  rice-waybar / rice-bluetooth / rice-wifi / rice-player in ~/.local/bin ab. Es werden
 #  KEINE Dateien in ~/.config veraendert – die Rice wird per
 #  `rice-switch burner` in die
 #  laufende Session geladen.
@@ -17,7 +17,7 @@ BIN="$HOME/.local/bin"
 STATE="$HOME/.local/state/burner-rice"
 
 DEPS=(hyprland waybar mako matugen awww rofi kitty hyprlock hypridle grim slurp python-gobject gtk4 libadwaita
-	wl-clipboard cliphist swappy imagemagick hyprpicker jq curl brightnessctl
+	wl-clipboard cliphist swappy imagemagick hyprpicker jq curl brightnessctl hyprsunset
 	playerctl pavucontrol bluez-utils networkmanager quickshell)
 # optional (Tray-Symbole, werden nicht automatisch gestartet):
 # network-manager-applet, blueman
@@ -50,7 +50,7 @@ if [ "${1:-}" = "--uninstall" ]; then
 	pkill -x hypridle 2>/dev/null || true
 	pkill -x awww-daemon 2>/dev/null || true
 	rm -rf "$DEST"
-	for f in rice-switch rice-wall rice-theme rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-wallhaven rice-monitor-guard rice-display-auto rice-power-auto rice-doctor rice-update rice-backup rice-power-profile rice-smoke; do
+	for f in rice-switch rice-wall rice-theme rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-wallhaven rice-player rice-monitor-guard rice-display-auto rice-power-auto rice-doctor rice-update rice-backup rice-power-profile rice-smoke rice-night rice-game; do
 		[ -L "$BIN/$f" ] && rm -f "$BIN/$f"
 	done
 
@@ -91,7 +91,7 @@ fi
 
 echo "==> Skripte ausfuehrbar machen"
 chmod +x "$DEST"/scripts/* "$DEST"/config/hypr/scripts/*.sh
-for f in rice-switch rice-wall rice-theme rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-wallhaven rice-monitor-guard rice-display-auto rice-power-auto rice-doctor rice-update rice-backup rice-power-profile rice-smoke; do
+for f in rice-switch rice-wall rice-theme rice-power rice-kill rice-waybar rice-toggle rice-lockguard rice-settings rice-unlock rice-bluetooth rice-wifi rice-record rice-emoji rice-keybinds rice-monitors rice-appearance rice-bar rice-settings-gui rice-wallhaven rice-player rice-monitor-guard rice-display-auto rice-power-auto rice-doctor rice-update rice-backup rice-power-profile rice-smoke rice-night rice-game; do
 	ln -sfn "$DEST/scripts/$f" "$BIN/$f"
 done
 
@@ -136,5 +136,7 @@ echo "  rice-theme           – Farbschema (Theme) passend zum Wallpaper wähle
 echo "  rice-wallhaven       – Wallhaven-Suche mit Vorschau"
 echo "  rice-bluetooth       – Bluetooth-Geraete verbinden/koppeln"
 echo "  rice-wifi            – WLAN verbinden/trennen"
+echo "  rice-night           – Nachtmodus (Blaulichtfilter) umschalten"
+echo "  rice-game            – Gaming-Modus (Leistung + Nicht-stören) umschalten"
 echo
 echo "Beim Start/Login ist immer die Hyprland-Rice aktiv."

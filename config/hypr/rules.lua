@@ -20,15 +20,16 @@ hl.window_rule({
 })
 
 -- Dateien und Editoren
-hl.window_rule({ match = { class = "^(org.gnome.Nautilus|dolphin)$" }, opacity = "0.8 0.8 override" })
+hl.window_rule({ match = { class = "^(org.gnome.Nautilus|dolphin|nemo)$" }, opacity = "0.8 0.8 override" })
 hl.window_rule({ match = { class = "^(gedit|org.gnome.TextEditor|mousepad)$" }, opacity = "0.9 0.9 override" })
-hl.window_rule({ match = { class = "^(org.pulseaudio.pavucontrol)$" }, float = true, size = "50% 60%", opacity = "0.9 0.9 override" })
+hl.window_rule({ match = { class = "^(org.pulseaudio.pavucontrol|com.saivert.pwvucontrol|pwvucontrol)$" }, float = true, size = "50% 60%", opacity = "0.9 0.9 override" })
 hl.window_rule({ match = { class = "^kitty$" }, opacity = "0.9 0.9 override" })
 hl.window_rule({
 	match = { class = "^de\\.benedikt\\.RiceSettings$" },
 	float = true,
 	size = "1180 860",
 	center = true,
+	no_blur = true,
 	opacity = "1.0 1.0 override"
 })
 
@@ -38,6 +39,15 @@ hl.window_rule({
 	size = "92% 88%",
 	center = true,
 	opacity = "1.0 1.0 override"
+})
+
+-- Cinder-Medienplayer (Terminal-Oberfläche in Textzeichen)
+hl.window_rule({
+	match = { class = "^rice-player$" },
+	float = true,
+	size = "1180 760",
+	center = true,
+	opacity = "0.97 0.96 override"
 })
 
 -- Chat und Musik

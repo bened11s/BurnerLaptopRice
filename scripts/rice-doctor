@@ -104,7 +104,7 @@ else say_warn "GTK-Farben aus (im Fenster unter Aussehen einschaltbar)"; fi
 section "Installation"
 if [ -d "$HOME/.local/share/burner-rice" ]; then say_ok "installiert: ~/.local/share/burner-rice ($(du -sh "$HOME/.local/share/burner-rice" | cut -f1))"
 else say_bad "nicht installiert (./install.sh)"; fi
-miss=$(for f in rice-switch rice-wall rice-settings rice-settings-gui rice-monitors; do
+miss=$(for f in rice-switch rice-wall rice-settings rice-settings-gui rice-monitors rice-player; do
 	[ -L "$HOME/.local/bin/$f" ] || echo "$f"
 done)
 if [ -z "$miss" ]; then say_ok "Befehle in ~/.local/bin verlinkt"

@@ -1,0 +1,171 @@
+/* Neon – tiefes, fast schwarzes Obsidian mit einer praezisen Akzentkante.
+ * Kein weicher Farbnebel: eine klare 1px-Linie, ein enger Schein, guter Kontrast.
+ * Wird von rice-appearance nach style.css gehaengt. */
+
+tooltip {
+    color: @on_surface;
+    background-color: alpha(mix(@surface_container_lowest, @scrim, 0.35), 0.96);
+    background-image: linear-gradient(
+        180deg,
+        alpha(@primary, 0.08),
+        alpha(@primary, 0.02)
+    );
+    border: 1px solid alpha(@primary, 0.55);
+    border-radius: __RADIUS__px;
+    padding: 8px 12px;
+    box-shadow:
+        0 0 9px alpha(@primary, 0.26),
+        inset 0 1px 0 alpha(@primary, 0.16);
+}
+
+tooltip label {
+    color: @on_surface;
+}
+
+.modules-left,
+.modules-right,
+.modules-center {
+    color: @on_surface;
+    background-color: alpha(mix(@surface_container_lowest, @scrim, 0.35), 0.94);
+    background-image: linear-gradient(
+        180deg,
+        alpha(@primary, 0.075) 0%,
+        alpha(@surface_container_lowest, 0.08) 45%,
+        alpha(@scrim, 0.12) 100%
+    );
+    border: 1px solid alpha(@primary, 0.42);
+    border-radius: __RADIUS__px;
+    box-shadow:
+        0 0 8px alpha(@primary, 0.16),
+        0 3px 10px alpha(@scrim, 0.45),
+        inset 0 1px 0 alpha(@primary, 0.16);
+}
+
+/* Mitte: schaerfere Kante und etwas mehr Leuchtkraft */
+.modules-center {
+    background-image: linear-gradient(
+        180deg,
+        alpha(@primary, 0.12) 0%,
+        alpha(@surface_container_lowest, 0.08) 48%,
+        alpha(@scrim, 0.16) 100%
+    );
+    border-color: alpha(@primary, 0.62);
+    box-shadow:
+        0 0 10px alpha(@primary, 0.24),
+        0 4px 12px alpha(@scrim, 0.48),
+        inset 0 1px 0 alpha(@primary, 0.24);
+}
+
+#workspaces button {
+    background-color: transparent;
+    background-image: none;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: alpha(@on_surface, 0.58);
+    padding: 2px 7px;
+    margin: 1px 0;
+    text-shadow: none;
+    box-shadow: none;
+    transition: background-color 0.20s ease, color 0.20s ease, box-shadow 0.20s ease;
+}
+
+#workspaces button:hover {
+    color: @on_surface;
+    background-color: alpha(@primary, 0.12);
+    background-image: linear-gradient(
+        180deg,
+        alpha(@primary, 0.14),
+        alpha(@primary, 0.04)
+    );
+    border: 1px solid alpha(@primary, 0.36);
+    box-shadow:
+        0 0 6px alpha(@primary, 0.16),
+        inset 0 1px 0 alpha(@primary, 0.16);
+}
+
+#workspaces button.active {
+    color: @on_primary;
+    background-color: @primary;
+    background-image: linear-gradient(
+        180deg,
+        shade(@primary, 1.12) 0%,
+        @primary 56%,
+        shade(@primary, 0.84) 100%
+    );
+    border: 1px solid shade(@primary, 1.35);
+    padding: 2px 10px;
+    box-shadow:
+        0 0 7px alpha(@primary, 0.42),
+        inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    text-shadow: 0 1px 1px alpha(@scrim, 0.24);
+}
+
+#workspaces button.active:hover {
+    background-image: linear-gradient(
+        180deg,
+        shade(@primary, 1.10) 0%,
+        shade(@primary, 0.98) 56%,
+        shade(@primary, 0.82) 100%
+    );
+}
+
+#workspaces button.urgent {
+    color: @error;
+    background-color: alpha(@error, 0.14);
+    background-image: none;
+    border: 1px solid alpha(@error, 0.64);
+    box-shadow:
+        0 0 7px alpha(@error, 0.26),
+        inset 0 1px 0 alpha(@error, 0.16);
+}
+
+#clock {
+    color: mix(@primary, @on_surface, 0.45);
+    font-weight: 700;
+    text-shadow: 0 0 5px alpha(@primary, 0.38);
+}
+
+#mpris,
+#cpu,
+#memory,
+#network,
+#bluetooth,
+#battery,
+#custom-power,
+#custom-power-profile,
+#custom-mako,
+#pulseaudio,
+#tray,
+#custom-sep,
+#custom-gpu {
+    text-shadow: 0 0 5px alpha(@primary, 0.16);
+}
+
+#image {
+    border: 1px solid alpha(@primary, 0.42);
+    box-shadow:
+        0 0 6px alpha(@primary, 0.18),
+        inset 0 1px 0 alpha(@primary, 0.14);
+}
+
+#network:hover,
+#bluetooth:hover,
+#pulseaudio:hover,
+#battery:hover,
+#custom-power:hover,
+#custom-power-profile:hover,
+#custom-mako:hover,
+#mpris:hover,
+#clock:hover {
+    color: @on_surface;
+    background-color: alpha(@primary, 0.12);
+    background-image: linear-gradient(
+        180deg,
+        alpha(@primary, 0.14),
+        alpha(@primary, 0.04)
+    );
+    border-radius: 8px;
+    box-shadow:
+        0 0 6px alpha(@primary, 0.14),
+        inset 0 1px 0 alpha(@primary, 0.20);
+}

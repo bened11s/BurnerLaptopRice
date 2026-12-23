@@ -1,0 +1,124 @@
+/* Flach – deckend, streng monochrom, ohne Schatten und Verlaeufe.
+ * Aktive Workspaces sind ein invertierter Block statt einer Farbflaeche;
+ * Farbe bleibt nur Warn- und Fehlerzustaenden vorbehalten.
+ * Wird von rice-appearance nach style.css gehaengt. */
+
+tooltip {
+    color: @on_surface;
+    background-color: @surface_container_high;
+    background-image: none;
+    border: 1px solid @outline;
+    border-radius: __RADIUS__px;
+    padding: 8px 12px;
+    box-shadow: none;
+}
+
+tooltip label {
+    color: @on_surface;
+}
+
+.modules-left,
+.modules-center,
+.modules-right {
+    background-color: @surface_container;
+    background-image: none;
+    border: 1px solid @outline_variant;
+    border-radius: __RADIUS__px;
+    box-shadow: none;
+    color: @on_surface_variant;
+}
+
+.modules-center {
+    background-color: @surface_container_high;
+    border-color: mix(@outline_variant, @outline, 0.50);
+    color: @on_surface;
+}
+
+#workspaces button {
+    color: alpha(@on_surface_variant, 0.80);
+    background-color: transparent;
+    background-image: none;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    box-shadow: none;
+    text-shadow: none;
+    padding: 2px 7px;
+    margin: 1px 0;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+#workspaces button:hover {
+    color: @on_surface;
+    background-color: alpha(@on_surface, 0.10);
+    border: 1px solid @outline_variant;
+}
+
+#workspaces button.active {
+    color: @surface_container_lowest;
+    background-color: @on_surface;
+    border: 1px solid @on_surface;
+    padding: 2px 10px;
+}
+
+#workspaces button.active:hover {
+    background-color: mix(@on_surface, @surface_container_high, 0.15);
+    border-color: @on_surface;
+}
+
+#workspaces button.urgent {
+    color: @error;
+    background-color: alpha(@error, 0.12);
+    background-image: none;
+    border: 1px solid alpha(@error, 0.55);
+    box-shadow: none;
+}
+
+#clock {
+    color: @on_surface;
+    font-weight: 600;
+    text-shadow: none;
+}
+
+#mpris,
+#cpu,
+#memory,
+#network,
+#bluetooth,
+#battery,
+#custom-power,
+#custom-power-profile,
+#custom-mako,
+#pulseaudio,
+#tray,
+#custom-sep,
+#custom-gpu {
+    text-shadow: none;
+}
+
+#image {
+    border: 1px solid @outline_variant;
+    box-shadow: none;
+}
+
+#network:hover,
+#bluetooth:hover,
+#pulseaudio:hover,
+#battery:hover,
+#custom-power:hover,
+#custom-power-profile:hover,
+#custom-mako:hover,
+#mpris:hover,
+#clock:hover {
+    background-color: alpha(@on_surface, 0.10);
+    border-radius: 8px;
+    box-shadow: none;
+}
+
+/* Monochrome Zustaende: nur Warnung und Fehler tragen Farbe. */
+#bluetooth.connected {
+    color: @on_surface;
+}
+
+#custom-power-profile {
+    color: @on_surface_variant;
+}

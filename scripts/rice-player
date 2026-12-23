@@ -1,0 +1,1737 @@
+#!/usr/bin/env python3
+"""rice-player – Medienplayer als Terminal-Oberfläche für Cinder.
+
+Zeigt den gerade aktiven MPRIS-Player (Spotify, Zen/Firefox, VLC, mpv …)
+vollständig in Textzeichen: Cover als farbiges ASCII-Raster, Titel, Artist,
+Album, Fortschritt als Blockleiste, Status und ein animierter Equalizer.
+Alles läuft in reinem Python (Stdlib) + playerctl + ImageMagick (magick);
+die Oberfläche zeichnet direkt per ANSI/Truecolor, ohne GUI-Toolkit.
+
+Bedienung:
+  Leertaste / k   Play/Pause
+  n / p           nächster / vorheriger Titel
+  ← / →           ±5 Sekunden spulen
+  Tab             Player wechseln (wenn mehrere MPRIS-Player laufen)
+  r               Metadaten + Cover neu laden
+  q / Esc         beenden (Wiedergabe läuft weiter)
+
+Aufrufe:
+  rice-player                 Live-Ansicht (braucht ein Terminal)
+  rice-player --once          ein Bild als Text ausgeben (für Tests/Pipes)
+  rice-player --demo          Demo-Titel ohne echten Player
+  rice-player --help          Hilfe
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import math
+import os
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import termios
+import threading
+import time
+import tty
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+SEP = "\x1f"
+PLAYERCTL = os.environ.get("RICE_PLAYER_PLAYERCTL", "playerctl")
+RAMP = " .:-=+*#%@"
+FALLBACK_THEME = ("#11131a", "#e1e2eb", "#adc6ff", "#ffb780", "#ffb4ab")
+DEMO_TRACKS = [
+    ("Neon Monospace", "Textmodus", "ASCII Dreams", 217.0, 42.0),
+    ("Midnight Terminal", "The Cursors", "Phosphor Glow", 184.0, 78.0),
+    ("Ctrl + Shift + Heart", "Die Buffer", "Scrollback", 202.0, 13.0),
+]
+
+
+# ---------------------------------------------------------------------------
+# Farben & kleine Helfer
+# ---------------------------------------------------------------------------
+
+def hex_to_rgb(value: str) -> tuple[int, int, int]:
+    value = value.strip().lstrip("#")
+    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+
+
+def pack(rgb: tuple[int, int, int]) -> int:
+    return (rgb[0] << 16) | (rgb[1] << 8) | rgb[2]
+
+
+def unpack(color: int) -> tuple[int, int, int]:
+    return (color >> 16) & 255, (color >> 8) & 255, color & 255
+
+
+def blend(a: int, b: int, amount: float) -> int:
+    ar, ag, ab = unpack(a)
+    br, bg, bb = unpack(b)
+    return pack((
+        max(0, min(255, int(ar + (br - ar) * amount))),
+        max(0, min(255, int(ag + (bg - ag) * amount))),
+        max(0, min(255, int(ab + (bb - ab) * amount))),
+    ))
+
+
+def luminance(color: int) -> float:
+    r, g, b = unpack(color)
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+
+
+def char_width(ch: str) -> int:
+    if not ch:
+        return 0
+    code = ord(ch)
+    if code < 32 or 0x7F <= code < 0xA0:
+        return 0
+    if unicodedata.combining(ch) or unicodedata.category(ch) == "Cf":
+        return 0
+    return 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+
+
+def display_width(text: str) -> int:
+    return sum(char_width(ch) for ch in text)
+
+
+def truncate_display(text: str, width: int, ellipsis: str = "…") -> str:
+    if width <= 0:
+        return ""
+    if display_width(text) <= width:
+        return text
+    if display_width(ellipsis) > width:
+        ellipsis = ""
+    limit = width - display_width(ellipsis)
+    out = ""
+    used = 0
+    for ch in text:
+        cw = char_width(ch)
+        if used + cw > limit:
+            break
+        out += ch
+        used += cw
+    return out + ellipsis
+
+
+def wrap_display(text: str, width: int, max_lines: int = 2) -> list[str]:
+    text = " ".join((text or "").split())
+    if not text:
+        return [""]
+    if width <= 0:
+        return [""]
+    lines: list[str] = []
+    cur = ""
+    cur_w = 0
+    for word in text.split(" "):
+        ww = display_width(word)
+        if cur and cur_w + 1 + ww <= width:
+            cur += " " + word
+            cur_w += 1 + ww
+            continue
+        if cur:
+            lines.append(cur)
+            cur = ""
+            cur_w = 0
+        if ww <= width:
+            cur = word
+            cur_w = ww
+            continue
+        chunk = ""
+        for ch in word:
+            cw = char_width(ch)
+            if chunk and display_width(chunk) + cw > width:
+                lines.append(chunk)
+                chunk = ch
+            else:
+                chunk += ch
+        cur = chunk
+        cur_w = display_width(cur)
+    if cur or not lines:
+        lines.append(cur)
+    if len(lines) > max_lines:
+        tail = lines[max_lines - 1]
+        if display_width(tail) + 2 <= width:
+            tail += " …"
+        else:
+            tail = truncate_display(tail + " ", width)
+            if not tail.endswith("…"):
+                tail = truncate_display(tail + "…", width)
+        lines = lines[: max_lines - 1] + [tail]
+    return lines
+
+
+def format_time(seconds: float, unknown: str = "--:--") -> str:
+    if seconds is None or seconds < 0 or not math.isfinite(seconds):
+        return unknown
+    total = int(seconds)
+    if total >= 3600:
+        return f"{total // 3600}:{(total % 3600) // 60:02d}:{total % 60:02d}"
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
+# ---------------------------------------------------------------------------
+# Theme aus der Kitty-Palette (von matugen / rice-theme erzeugt)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Theme:
+    bg: int
+    fg: int
+    accent: int
+    accent2: int
+    error: int
+    dim: int
+    muted: int
+    faint: int
+    surface: int
+    surface_hi: int
+    border: int
+    border_hi: int
+    bar_track: int
+    shadow: int
+
+    @classmethod
+    def from_colors(cls, colors: dict[str, str]) -> "Theme":
+        bg = pack(hex_to_rgb(colors.get("background", FALLBACK_THEME[0])))
+        fg = pack(hex_to_rgb(colors.get("foreground", FALLBACK_THEME[1])))
+        candidates_a = [colors.get("color2", ""), colors.get("color10", ""), FALLBACK_THEME[2]]
+        candidates_b = [colors.get("color3", ""), colors.get("color11", ""), FALLBACK_THEME[3]]
+        accent_vals = [pack(hex_to_rgb(c)) for c in candidates_a if c.startswith("#")]
+        accent2_vals = [pack(hex_to_rgb(c)) for c in candidates_b if c.startswith("#")]
+        accent = max(accent_vals, key=luminance) if accent_vals else pack(hex_to_rgb(FALLBACK_THEME[2]))
+        accent2 = max(accent2_vals, key=luminance) if accent2_vals else pack(hex_to_rgb(FALLBACK_THEME[3]))
+        if luminance(accent) < 0.28:
+            accent = pack(hex_to_rgb(FALLBACK_THEME[2]))
+        if luminance(accent2) < 0.28:
+            accent2 = pack(hex_to_rgb(FALLBACK_THEME[3]))
+        error = pack(hex_to_rgb(colors.get("color1", FALLBACK_THEME[4])))
+        surface = blend(bg, fg, 0.035)
+        return cls(
+            bg=bg,
+            fg=fg,
+            accent=accent,
+            accent2=accent2,
+            error=error,
+            dim=blend(bg, fg, 0.56),
+            muted=blend(bg, fg, 0.40),
+            faint=blend(bg, fg, 0.22),
+            surface=surface,
+            surface_hi=blend(bg, fg, 0.085),
+            border=blend(bg, accent, 0.42),
+            border_hi=blend(bg, accent, 0.72),
+            bar_track=blend(surface, fg, 0.16),
+            shadow=blend(bg, pack((0, 0, 0)), 0.45),
+        )
+
+
+def load_theme(script_path: Path) -> Theme:
+    rice_root = script_path.resolve().parent.parent
+    candidates: list[Path] = []
+    custom = os.environ.get("RICE_PLAYER_COLORS", "").strip()
+    if custom:
+        candidates.append(Path(custom).expanduser())
+    candidates += [
+        rice_root / "config" / "kitty" / "colors.conf",
+        Path.home() / ".local" / "share" / "burner-rice" / "config" / "kitty" / "colors.conf",
+        Path.home() / ".config" / "kitty" / "colors.conf",
+    ]
+    for path in candidates:
+        try:
+            if not path.is_file():
+                continue
+            colors: dict[str, str] = {}
+            for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = raw.strip()
+                if not line or line.startswith("#") or line.startswith("//"):
+                    continue
+                parts = line.replace("=", " ").split()
+                if len(parts) >= 2 and parts[0] in (
+                    "background", "foreground", "color1", "color2", "color3", "color4",
+                    "color5", "color9", "color10", "color11", "color12", "color13", "selection_background",
+                ):
+                    value = parts[1].strip().strip('"')
+                    if len(value) == 7 and value.startswith("#"):
+                        colors[parts[0]] = value
+            if "background" in colors and "foreground" in colors:
+                return Theme.from_colors(colors)
+        except OSError:
+            continue
+    fallback = {
+        "background": FALLBACK_THEME[0],
+        "foreground": FALLBACK_THEME[1],
+        "color2": FALLBACK_THEME[2],
+        "color3": FALLBACK_THEME[3],
+        "color1": FALLBACK_THEME[4],
+    }
+    return Theme.from_colors(fallback)
+
+
+# ---------------------------------------------------------------------------
+# Canvas: Zeichenraster mit Styles, ANSI- und Klartext-Ausgabe
+# ---------------------------------------------------------------------------
+
+Cell = tuple[str, "int | None", "int | None", bool]
+
+
+class Canvas:
+    def __init__(self, width: int, height: int):
+        self.w = max(1, width)
+        self.h = max(1, height)
+        self.cells: list[list[Cell]] = [
+            [(" ", None, None, False) for _ in range(self.w)] for _ in range(self.h)
+        ]
+
+    def set(self, x: int, y: int, ch: str, fg: int | None = None, bg: int | None = None, bold: bool = False) -> None:
+        if 0 <= x < self.w and 0 <= y < self.h:
+            self.cells[y][x] = (ch, fg, bg, bold)
+
+    def put(self, x: int, y: int, text: str, fg: int | None = None, bg: int | None = None, bold: bool = False) -> int:
+        """Schreibt Text ab (x,y) und liefert die neue x-Spalte zurück."""
+        if y < 0 or y >= self.h or not text:
+            return x
+        cx = x
+        for ch in text:
+            if ch in "\r\n":
+                continue
+            cw = char_width(ch)
+            if cw == 0:
+                continue
+            if cx >= self.w:
+                break
+            if cx + cw > 0:
+                if 0 <= cx < self.w:
+                    self.cells[y][cx] = (ch, fg, bg, bold)
+                    if cw == 2 and cx + 1 < self.w:
+                        self.cells[y][cx + 1] = ("", fg, bg, bold)
+                elif cx + 1 == 0 and cw == 2:
+                    pass
+            cx += cw
+        return cx
+
+    def fill(self, x: int, y: int, w: int, h: int, bg: int | None) -> None:
+        x1, y1 = max(0, x), max(0, y)
+        x2, y2 = min(self.w, x + w), min(self.h, y + h)
+        for yy in range(y1, y2):
+            row = self.cells[yy]
+            for xx in range(x1, x2):
+                row[xx] = (" ", None, bg, False)
+
+    def hline(self, x: int, y: int, w: int, ch: str = "─", fg: int | None = None, bg: int | None = None) -> None:
+        if 0 <= y < self.h:
+            for xx in range(max(0, x), min(self.w, x + w)):
+                self.cells[y][xx] = (ch, fg, bg, False)
+
+    def box(self, x: int, y: int, w: int, h: int, fg: int, bg: int | None,
+            title: str = "", title_fg: int | None = None, bold_title: bool = False) -> None:
+        if w < 2 or h < 2:
+            return
+        self.put(x, y, "╭" + "─" * (w - 2) + "╮", fg, bg)
+        self.put(x, y + h - 1, "╰" + "─" * (w - 2) + "╯", fg, bg)
+        for yy in range(y + 1, y + h - 1):
+            self.put(x, yy, "│", fg, bg)
+            self.put(x + w - 1, yy, "│", fg, bg)
+        if title:
+            label = f" {title} "
+            self.put(x + 2, y, label, title_fg if title_fg is not None else fg, bg, bold_title)
+
+    def render_plain(self) -> str:
+        lines: list[str] = []
+        for row in self.cells:
+            text = "".join(cell[0] for cell in row if cell[0] != "")
+            lines.append(text.rstrip())
+        while lines and not lines[-1]:
+            lines.pop()
+        return "\n".join(lines) + "\n"
+
+    @staticmethod
+    def _sgr(fg: int | None, bg: int | None, bold: bool) -> str:
+        parts = ["\x1b[0"]
+        if bold:
+            parts.append(";1")
+        parts.append("m")
+        out = "".join(parts)
+        if fg is not None:
+            r, g, b = unpack(fg)
+            out += f"\x1b[38;2;{r};{g};{b}m"
+        if bg is not None:
+            r, g, b = unpack(bg)
+            out += f"\x1b[48;2;{r};{g};{b}m"
+        return out
+
+    def render_ansi(self) -> str:
+        out: list[str] = []
+        cur_fg: int | None | object = object()
+        cur_bg: int | None | object = object()
+        cur_bold: object = object()
+        rows = self.cells
+        last = len(rows) - 1
+        for row_idx, row in enumerate(rows):
+            for ch, fg, bg, bold in row:
+                if ch == "":
+                    continue
+                if fg != cur_fg or bg != cur_bg or bold != cur_bold:
+                    # Nur die Eigenschaften senden, die sich ändern
+                    if cur_fg is cur_bold:  # erster Frame
+                        out.append("\x1b[0m")
+                        cur_fg, cur_bg, cur_bold = None, None, False
+                    if bold != cur_bold:
+                        out.append("\x1b[1m" if bold else "\x1b[22m")
+                        cur_bold = bold
+                    if fg != cur_fg:
+                        if fg is None:
+                            out.append("\x1b[39m")
+                        else:
+                            r, g, b = unpack(fg)
+                            out.append(f"\x1b[38;2;{r};{g};{b}m")
+                        cur_fg = fg
+                    if bg != cur_bg:
+                        if bg is None:
+                            out.append("\x1b[49m")
+                        else:
+                            r, g, b = unpack(bg)
+                            out.append(f"\x1b[48;2;{r};{g};{b}m")
+                        cur_bg = bg
+                out.append(ch)
+            out.append("\x1b[0m")
+            # kein Zeilenumbruch nach der letzten Zeile: LF am unteren Rand wuerde scrollen
+            if row_idx != last:
+                out.append("\r\n")
+            cur_fg, cur_bg, cur_bold = None, None, False
+        return "".join(out)
+
+
+# ---------------------------------------------------------------------------
+# Cover: Download/Cache, ImageMagick -> PPM -> farbiges ASCII-Raster
+# ---------------------------------------------------------------------------
+
+def cover_cache_dir() -> Path:
+    base = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache")))
+    return base / "burner-rice" / "player" / "cover"
+
+
+def url_to_local(url: str) -> Path | None:
+    if not url:
+        return None
+    if url.startswith("file://"):
+        parsed = urlparse(url)
+        path = unquote(parsed.path)
+        if parsed.netloc and parsed.netloc not in ("", "localhost"):
+            path = f"//{parsed.netloc}{path}"
+        return Path(path)
+    if url.startswith("/"):
+        return Path(unquote(url))
+    return None
+
+
+def art_version(url: str) -> str:
+    """Cache-Schlüssel; lokale Dateien werden bei Änderung (mtime/Größe) neu geladen."""
+    path = url_to_local(url)
+    if path is not None:
+        try:
+            st = path.stat()
+            return f"{url}|{st.st_mtime_ns}|{st.st_size}"
+        except OSError:
+            pass
+    return url
+
+
+def parse_ppm(data: bytes) -> tuple[int, int, list[list[tuple[int, int, int]]]]:
+    if not data.startswith(b"P6"):
+        raise ValueError("kein PPM")
+    pos = 0
+    tokens: list[bytes] = []
+    length = len(data)
+    while len(tokens) < 4:
+        while pos < length and data[pos] in b" \t\r\n":
+            pos += 1
+        if pos < length and data[pos:pos + 1] == b"#":
+            while pos < length and data[pos] not in b"\r\n":
+                pos += 1
+            continue
+        start = pos
+        while pos < length and data[pos] not in b" \t\r\n":
+            pos += 1
+        if start == pos:
+            raise ValueError("PPM-Kopf unvollständig")
+        tokens.append(data[start:pos])
+    if tokens[0] != b"P6":
+        raise ValueError("PPM-Typ ungültig")
+    width, height, maxval = int(tokens[1]), int(tokens[2]), int(tokens[3])
+    if width <= 0 or height <= 0 or maxval <= 0 or maxval > 255:
+        raise ValueError("PPM-Werte ungültig")
+    # auf genau ein Whitespace-Zeichen nach maxval springen
+    if pos < length and data[pos] in b" \t\r\n":
+        if data[pos:pos + 2] == b"\r\n":
+            pos += 2
+        else:
+            pos += 1
+    raw = data[pos: pos + width * height * 3]
+    if len(raw) < width * height * 3:
+        raise ValueError("PPM-Daten unvollständig")
+    rows: list[list[tuple[int, int, int]]] = []
+    idx = 0
+    for _ in range(height):
+        row = []
+        for _ in range(width):
+            row.append((raw[idx], raw[idx + 1], raw[idx + 2]))
+            idx += 3
+        rows.append(row)
+    return width, height, rows
+
+
+def pixels_to_cells(pixels: list[list[tuple[int, int, int]]]) -> list[list[tuple[str, int | None]]]:
+    cells: list[list[tuple[str, int | None]]] = []
+    ramp = RAMP
+    rmax = len(ramp) - 1
+    for row in pixels:
+        out_row: list[tuple[str, int | None]] = []
+        for r, g, b in row:
+            luma = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+            if luma < 0.022:
+                out_row.append((" ", None))
+                continue
+            index = int((luma ** 0.88) * rmax + 0.5)
+            index = max(1, min(rmax, index))
+            mx = max(r, g, b, 1)
+            boost = min(2.15, max(1.0, 150.0 / mx))
+            if 0.25 < luma < 0.75:
+                boost = min(2.3, boost * 1.08)
+            rr = min(255, int(r * boost))
+            gg = min(255, int(g * boost))
+            bb = min(255, int(b * boost))
+            out_row.append((ramp[index], pack((rr, gg, bb))))
+        cells.append(out_row)
+    return cells
+
+
+def generated_pixels(cols: int, rows: int, seed: str, theme: Theme, style: str) -> list[list[tuple[int, int, int]]]:
+    """Prozedurale Text-Cover: Schallplatte (Platzhalter) oder Demo-Albumart."""
+    digest = hashlib.sha256(seed.encode("utf-8", "replace")).digest()
+    phase = (digest[0] / 255.0) * math.tau
+    shift = digest[1] / 255.0
+    accent_rgb = unpack(blend(theme.bg, theme.accent, 0.95))
+    accent2_rgb = unpack(blend(theme.bg, theme.accent2, 0.95))
+    bg_rgb = unpack(theme.bg)
+    fg_rgb = unpack(theme.fg)
+    shade_rgb = unpack(blend(theme.bg, theme.error, 0.9))
+    pixels: list[list[tuple[int, int, int]]] = []
+
+    def mix(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
+        t = max(0.0, min(1.0, t))
+        return (
+            int(a[0] + (b[0] - a[0]) * t),
+            int(a[1] + (b[1] - a[1]) * t),
+            int(a[2] + (b[2] - a[2]) * t),
+        )
+
+    if style == "vinyl" or style == "placeholder":
+        for y in range(rows):
+            row = []
+            ny = ((y + 0.5) / rows) * 2.0 - 1.0
+            for x in range(cols):
+                nx = ((x + 0.5) / cols) * 2.0 - 1.0
+                dist = math.hypot(nx, ny)
+                if dist < 0.80:
+                    # Rillen + Lichtreflex
+                    groove = 0.5 + 0.5 * math.sin(dist * 46.0 + phase)
+                    sheen = max(0.0, 1.0 - abs(nx * 0.9 + ny * 0.55 - 0.08) * 5.0)
+                    base = mix(bg_rgb, accent_rgb, 0.22 + 0.28 * groove + 0.35 * sheen * (1.0 - dist * 0.8))
+                    if dist < 0.235:
+                        ring = 0.5 + 0.5 * math.sin(math.atan2(ny, nx) * 3.0 + phase)
+                        base = mix(accent2_rgb, accent_rgb, ring * 0.7)
+                        base = mix(base, fg_rgb, max(0.0, 0.42 - dist * 1.6))
+                    if dist < 0.036:
+                        base = mix(bg_rgb, fg_rgb, 0.12)
+                    if dist > 0.765:
+                        base = mix(bg_rgb, fg_rgb, 0.25)
+                    row.append(base)
+                else:
+                    # dunkler Hintergrund mit feinem Raster
+                    grid = 0.10 if (x % 3 == 0 or y % 2 == 0) else 0.02
+                    vignette = max(0.0, 1.0 - dist) * 0.35
+                    row.append(mix(bg_rgb, accent_rgb, grid + vignette * 0.55))
+            pixels.append(row)
+        return pixels
+
+    # Demo-Albumcover: Sonne über Horizont, Scanlines, Farbverlauf
+    horizon = 0.60
+    for y in range(rows):
+        row = []
+        v = (y + 0.5) / rows
+        for x in range(cols):
+            u = (x + 0.5) / cols
+            # Himmel
+            color = mix(mix(bg_rgb, accent_rgb, 0.22), accent_rgb, 0.22 + 0.45 * (1.0 - v))
+            if v > horizon:
+                t = (v - horizon) / (1.0 - horizon)
+                ridge = 0.008 * math.sin(u * 19.0 + phase) + 0.004 * math.sin(u * 47.0 + phase * 2.0)
+                if v - t * 0.26 > horizon + ridge:
+                    color = mix(bg_rgb, accent_rgb, 0.10 + 0.18 * (1.0 - t))
+                    if abs((v - horizon) - 0.10) < 0.014:
+                        color = mix(color, accent2_rgb, 0.45)
+                else:
+                    color = mix(accent2_rgb, shade_rgb, 0.15 + 0.25 * math.sin(u * 9 + phase) ** 2)
+                # Reflexstreifen auf dem "Wasser"
+                stripe = math.sin(v * 95.0 - phase) * 0.5 + 0.5
+                if stripe > 0.82 and v > horizon + 0.12 and abs(u - 0.68) < 0.22 * (v - horizon + 0.25):
+                    color = mix(color, accent2_rgb, 0.55)
+            # Sonne
+            sun_x, sun_y, radius = 0.67, 0.38, 0.215
+            d = math.hypot((u - sun_x) * 1.0, (v - sun_y) * 1.0)
+            if d < radius:
+                glow = 1.0 - d / radius
+                color = mix(accent2_rgb, fg_rgb, 0.25 + 0.4 * glow)
+                if abs(v - sun_y) < 0.085 and abs(math.sin((v - sun_y) * 118.0 + phase)) > 0.72:
+                    color = mix(bg_rgb, accent_rgb, 0.35)
+            elif d < radius + 0.09:
+                color = mix(color, accent2_rgb, (1.0 - (d - radius) / 0.09) * 0.45)
+            # dezente Scanlines
+            if y % 2 == 0:
+                color = mix(color, bg_rgb, 0.12)
+            # kleine Sternchen
+            if v < horizon - 0.08 and ((x * 37 + y * 61 + digest[2]) % 97) == 0:
+                color = mix(color, fg_rgb, 0.75)
+            row.append(color)
+        pixels.append(row)
+    return pixels
+
+
+class CoverStore:
+    """Lädt Cover asynchron, cached sie und rendert sie zu ASCII-Zellen."""
+
+    def __init__(self, theme: Theme):
+        self.theme = theme
+        self.lock = threading.Lock()
+        self.results: dict[tuple[str, int, int], list[list[tuple[str, int | None]]]] = {}
+        self.pending: set[tuple[str, int, int]] = set()
+        self.failed: set[tuple[str, int, int]] = set()
+        self.urls: dict[str, str] = {}
+        self.placeholders: dict[tuple[str, int, int, str], list[list[tuple[str, int | None]]]] = {}
+
+    def placeholder(self, seed: str, cols: int, rows: int) -> list[list[tuple[str, int | None]]]:
+        key = (seed, cols, rows, "placeholder")
+        if key not in self.placeholders:
+            pix = generated_pixels(cols, rows, seed or "cinder", self.theme, "vinyl")
+            self.placeholders[key] = pixels_to_cells(pix)
+        return self.placeholders[key]
+
+    def reset(self) -> None:
+        """Alle gecachten Cover verwerfen (z. B. bei r / Neu laden)."""
+        with self.lock:
+            self.results.clear()
+            self.failed.clear()
+
+    def get(self, url: str, seed: str, cols: int, rows: int, art: bool = True) -> list[list[tuple[str, int | None]]]:
+        if not art or not url:
+            return self.placeholder(seed, cols, rows)
+        version = url if url.startswith("demo://") else art_version(url)
+        key = (version, cols, rows)
+        with self.lock:
+            cells = self.results.get(key)
+            if cells is not None:
+                return cells
+            if key not in self.pending and key not in self.failed:
+                self.urls[version] = url
+                self.pending.add(key)
+                threading.Thread(target=self._worker, args=(key,), daemon=True).start()
+        if cols <= 0 or rows <= 0:
+            return []
+        if url.startswith("demo://"):
+            # Demo-Cover synchron erzeugen, damit der erste Frame schon steht
+            pix = generated_pixels(cols, rows, url, self.theme, "demo")
+            cells = pixels_to_cells(pix)
+            with self.lock:
+                self.results[key] = cells
+                self.pending.discard(key)
+            return cells
+        return self.placeholder(seed, cols, rows)
+
+    def wait(self, url: str, seed: str, cols: int, rows: int, timeout: float = 5.0, art: bool = True) -> list[list[tuple[str, int | None]]]:
+        if art and url and url.startswith("demo://"):
+            return self.get(url, seed, cols, rows, art)
+        if not art or not url:
+            return self.placeholder(seed, cols, rows)
+        self.get(url, seed, cols, rows, art)
+        version = art_version(url)
+        key = (version, cols, rows)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with self.lock:
+                if key in self.results:
+                    return self.results[key]
+                if key in self.failed:
+                    break
+            time.sleep(0.04)
+        return self.placeholder(seed, cols, rows)
+
+    def _worker(self, key: tuple[str, int, int]) -> None:
+        version, cols, rows = key
+        url = self.urls.get(version, version)
+        try:
+            cells = self._load(url, cols, rows)
+        except Exception:
+            cells = None
+        with self.lock:
+            self.pending.discard(key)
+            if cells is not None:
+                self.results[key] = cells
+                self.failed.discard(key)
+            else:
+                self.failed.add(key)
+
+    def _load(self, url: str, cols: int, rows: int) -> list[list[tuple[str, int | None]]]:
+        if cols <= 0 or rows <= 0:
+            raise ValueError("leere Größe")
+        local = url_to_local(url)
+        source: Path | None = None
+        if local is not None and local.is_file():
+            source = local
+        else:
+            cache = cover_cache_dir()
+            cache.mkdir(parents=True, exist_ok=True)
+            digest = hashlib.sha1(url.encode("utf-8", "replace")).hexdigest()[:20]
+            target = cache / f"{digest}.img"
+            if target.is_file() and target.stat().st_size > 0:
+                source = target
+            elif url.startswith(("http://", "https://")):
+                fd, tmp_name = tempfile.mkstemp(prefix=".dl-", dir=str(cache))
+                os.close(fd)
+                tmp = Path(tmp_name)
+                try:
+                    ok = False
+                    curl = shutil.which("curl")
+                    if curl:
+                        proc = subprocess.run(
+                            [curl, "-fsSL", "--max-time", "8", "--retry", "1", "-o", str(tmp), url],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=14,
+                        )
+                        ok = proc.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 0
+                    if not ok:
+                        import urllib.request
+                        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Cinder rice-player)"})
+                        with urllib.request.urlopen(req, timeout=8) as resp:
+                            data = resp.read(12 * 1024 * 1024)
+                        if data:
+                            tmp.write_bytes(data)
+                            ok = True
+                    if not ok:
+                        raise ValueError("Download fehlgeschlagen")
+                    os.replace(tmp, target)
+                    source = target
+                finally:
+                    try:
+                        if tmp.exists():
+                            tmp.unlink()
+                    except OSError:
+                        pass
+            else:
+                raise ValueError("unbekannte Cover-Quelle")
+        if source is None:
+            raise ValueError("kein Cover")
+        magick = shutil.which("magick") or shutil.which("convert")
+        if not magick:
+            raise ValueError("ImageMagick fehlt")
+        proc = subprocess.run(
+            [magick, str(source), "-auto-orient", "-resize", f"{cols}x{rows}^",
+             "-gravity", "center", "-extent", f"{cols}x{rows}", "-colorspace", "sRGB",
+             "-depth", "8", "ppm:-"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10,
+        )
+        if proc.returncode != 0:
+            raise ValueError("ImageMagick-Fehler")
+        width, height, pixels = parse_ppm(proc.stdout)
+        if width != cols or height != rows:
+            raise ValueError("falsche Cover-Größe")
+        return pixels_to_cells(pixels)
+
+
+# ---------------------------------------------------------------------------
+# Medienquellen: MPRIS via playerctl + Demo
+# ---------------------------------------------------------------------------
+
+@dataclass
+class MediaInfo:
+    player: str = ""
+    status: str = "Stopped"
+    artist: str = ""
+    title: str = ""
+    album: str = ""
+    art_url: str = ""
+    length: float = 0.0  # Sekunden, 0 = unbekannt
+    position: float = 0.0
+    exact_position: bool = True
+
+    @property
+    def playing(self) -> bool:
+        return self.status.lower() == "playing"
+
+    @property
+    def paused(self) -> bool:
+        return self.status.lower() == "paused"
+
+    def clean(self) -> "MediaInfo":
+        def norm(value: str) -> str:
+            value = " ".join((value or "").replace("\x00", "").split())
+            return value
+        self.title = norm(self.title)
+        self.artist = norm(self.artist)
+        self.album = norm(self.album)
+        self.art_url = (self.art_url or "").strip()
+        self.status = (self.status or "Stopped").strip().title()
+        return self
+
+
+def run_cmd(args: list[str], timeout: float = 1.8) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return subprocess.run(
+            args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            text=True, encoding="utf-8", errors="replace", timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def parse_float(value: str) -> float:
+    try:
+        out = float((value or "").strip())
+        return out if math.isfinite(out) else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+META_FMT = SEP.join([
+    "{{status}}", "{{artist}}", "{{title}}", "{{album}}",
+    "{{mpris:artUrl}}", "{{mpris:length}}", "{{position}}",
+])
+
+
+class MprisSource:
+    def __init__(self) -> None:
+        self.players: list[str] = []
+        self.last_chosen: str | None = None
+        self.pin: str | None = None
+
+    def _list_players(self) -> list[str]:
+        proc = run_cmd([PLAYERCTL, "-l"], timeout=1.2)
+        if not proc or proc.returncode != 0:
+            return []
+        players = []
+        for line in proc.stdout.splitlines():
+            name = line.strip()
+            if name and name not in players:
+                players.append(name)
+        return players
+
+    def _fetch(self, player: str) -> MediaInfo | None:
+        proc = run_cmd([PLAYERCTL, "-p", player, "metadata", "--format", META_FMT])
+        if not proc or proc.returncode != 0:
+            return None
+        parts = proc.stdout.rstrip("\r\n").split(SEP)
+        while len(parts) < 7:
+            parts.append("")
+        status, artist, title, album, art_url, length_raw, pos_raw = parts[:7]
+        length_us = parse_float(length_raw)
+        length = length_us / 1_000_000.0 if length_us > 0 else 0.0
+        if length > 100_000:  # absurde Werte (einige Player liefern µs falsch skaliert)
+            length = 0.0
+        info = MediaInfo(
+            player=player, status=status, artist=artist, title=title, album=album,
+            art_url=art_url, length=length, position=parse_float(pos_raw), exact_position=False,
+        ).clean()
+        if not info.title and not info.artist and not info.art_url:
+            return None
+        return info
+
+    def poll(self) -> tuple[MediaInfo | None, list[str]]:
+        players = self._list_players()
+        self.players = players
+        if not players:
+            self.last_chosen = None
+            if self.pin:
+                self.pin = None
+            return None, []
+        infos: dict[str, MediaInfo] = {}
+        for player in players:
+            info = self._fetch(player)
+            if info is not None:
+                infos[player] = info
+        if not infos:
+            return None, players
+        if self.pin and self.pin not in infos:
+            self.pin = None
+        chosen: str | None = None
+        if self.pin and self.pin in infos:
+            chosen = self.pin
+        else:
+            # playerctld weiß, welcher Player zuletzt aktiv war
+            active = run_cmd([PLAYERCTL, "-p", "playerctld", "metadata", "--format",
+                              "{{title}}" + SEP + "{{artist}}"])
+            if active and active.returncode == 0:
+                bits = active.stdout.rstrip("\r\n").split(SEP)
+                while len(bits) < 2:
+                    bits.append("")
+                at, aa = bits[0].strip().casefold(), bits[1].strip().casefold()
+                for player in players:
+                    info = infos.get(player)
+                    if info and info.title.casefold() == at and info.artist.casefold() == aa:
+                        chosen = player
+                        break
+            if chosen is None:
+                preferences = (
+                    lambda i: i.playing and bool(i.title),
+                    lambda i: i.playing,
+                    lambda i: i.paused and bool(i.title),
+                    lambda i: bool(i.title),
+                    lambda i: True,
+                )
+                for test in preferences:
+                    for player in players:
+                        info = infos.get(player)
+                        if info and test(info):
+                            chosen = player
+                            break
+                    if chosen:
+                        break
+        if chosen is None:
+            return None, players
+        info = infos.get(chosen)
+        if info is None:
+            return None, players
+        if chosen == self.last_chosen:
+            # exakte Position nur für den ausgewählten Player abfragen
+            pos_proc = run_cmd([PLAYERCTL, "-p", chosen, "position"], timeout=1.0)
+            if pos_proc and pos_proc.returncode == 0:
+                pos = parse_float(pos_proc.stdout)
+                if pos >= 0:
+                    info.position = pos
+                    info.exact_position = True
+        else:
+            pos_proc = run_cmd([PLAYERCTL, "-p", chosen, "position"], timeout=1.0)
+            if pos_proc and pos_proc.returncode == 0:
+                info.position = parse_float(pos_proc.stdout)
+                info.exact_position = True
+        self.last_chosen = chosen
+        return info, players
+
+    def cycle_player(self) -> None:
+        if not self.players:
+            return
+        current = self.pin or self.last_chosen
+        try:
+            index = self.players.index(current) if current in self.players else -1
+        except ValueError:
+            index = -1
+        self.pin = self.players[(index + 1) % len(self.players)]
+
+    def _cmd(self, *args: str) -> None:
+        player = self.last_chosen or self.pin or (self.players[0] if self.players else None)
+        if not player:
+            return
+        run_cmd([PLAYERCTL, "-p", player, *args], timeout=1.2)
+
+    def play_pause(self) -> None:
+        self._cmd("play-pause")
+
+    def next(self) -> None:
+        self._cmd("next")
+
+    def previous(self) -> None:
+        self._cmd("previous")
+
+    def seek_to(self, seconds: float) -> None:
+        self._cmd("position", f"{max(0.0, seconds):.3f}")
+
+    def refresh(self) -> None:
+        return
+
+
+class DemoSource:
+    def __init__(self) -> None:
+        self.index = 0
+        self.status = "Playing"
+        self.pos = DEMO_TRACKS[0][4]
+        self.t0 = time.monotonic()
+
+    def _advance(self) -> None:
+        now = time.monotonic()
+        dt = max(0.0, now - self.t0)
+        self.t0 = now
+        length = DEMO_TRACKS[self.index][3]
+        if self.status == "Playing":
+            self.pos += dt
+            if self.pos >= length:
+                self.pos %= length
+
+    def poll(self) -> tuple[MediaInfo | None, list[str]]:
+        self._advance()
+        title, artist, album, length, _start = DEMO_TRACKS[self.index]
+        info = MediaInfo(
+            player="demo", status=self.status, title=title, artist=artist, album=album,
+            art_url=f"demo://cover/{self.index}", length=length, position=self.pos,
+        )
+        return info, ["demo"]
+
+    def cycle_player(self) -> None:
+        self.next()
+
+    def play_pause(self) -> None:
+        self._advance()
+        self.status = "Paused" if self.status == "Playing" else "Playing"
+        self.t0 = time.monotonic()
+
+    def next(self) -> None:
+        self.index = (self.index + 1) % len(DEMO_TRACKS)
+        self.pos = 0.0
+        self.t0 = time.monotonic()
+
+    def previous(self) -> None:
+        self.index = (self.index - 1) % len(DEMO_TRACKS)
+        self.pos = 0.0
+        self.t0 = time.monotonic()
+
+    def seek_to(self, seconds: float) -> None:
+        length = DEMO_TRACKS[self.index][3]
+        self.pos = max(0.0, min(length, seconds))
+        self.t0 = time.monotonic()
+
+    def refresh(self) -> None:
+        return
+
+
+# ---------------------------------------------------------------------------
+# Zeichnen der Oberfläche
+# ---------------------------------------------------------------------------
+
+STATUS_LABEL = {
+    "playing": ("▶", "WIEDERGABE"),
+    "paused": ("▌▌", "PAUSE"),
+    "stopped": ("■", "GESTOPPT"),
+}
+
+
+def progress_bar(fraction: float, width: int) -> tuple[str, int]:
+    """Blockleiste mit Achtelzeichen; liefert (Text, volle Zellen)."""
+    if width <= 0:
+        return "", 0
+    fraction = max(0.0, min(1.0, fraction))
+    filled = fraction * width
+    full = int(filled)
+    if full >= width:
+        return "█" * width, width
+    part = int((filled - full) * 8)
+    partial = "▏▎▍▌▋▊▉"[part - 1] if part > 0 else ""
+    out = "█" * full + partial
+    return out + "░" * (width - len(out)), full + (1 if partial else 0)
+
+
+def marquee_bar(phase: float, width: int) -> tuple[str, list[int]]:
+    """Bewegter Balken für Titel ohne bekannte Länge (Live/Stream)."""
+    if width <= 0:
+        return "", []
+    seg = max(3, width // 5)
+    travel = width + seg
+    pos = int((phase * 14.0) % travel) - seg
+    chars = ["░"] * width
+    accent_idx: list[int] = []
+    soft = "░▒▓█▓▒░"
+    for offset, glyph in enumerate(soft):
+        idx = pos + offset
+        if 0 <= idx < width:
+            chars[idx] = glyph if glyph != "░" else "░"
+            if glyph != "░":
+                accent_idx.append(idx)
+    return "".join(chars), accent_idx
+
+
+def draw_key_hints(cv: Canvas, y: int, x: int, width: int, hints: list[tuple[str, str]],
+                   theme: Theme, bg: int, align: str = "center") -> None:
+    if width <= 0:
+        return
+    chunks = [f"[{key}] {label}" for key, label in hints]
+    sep = "   "
+    total = sum(display_width(c) for c in chunks) + display_width(sep) * (len(chunks) - 1)
+    while chunks and total > width:
+        chunks.pop()
+        total = sum(display_width(c) for c in chunks) + display_width(sep) * (len(chunks) - 1)
+    if not chunks:
+        return
+    cx = x + (max(0, width - total) // 2 if align == "center" else 0)
+    for i, (key, label) in enumerate(hints[: len(chunks)]):
+        token = f"[{key}]"
+        cx = cv.put(cx, y, token, theme.accent, bg, True)
+        cx = cv.put(cx, y, " " + label, theme.dim, bg)
+        if i < len(chunks) - 1:
+            cx = cv.put(cx, y, sep, theme.faint, bg)
+
+
+def draw_equalizer(cv: Canvas, x: int, y: int, theme: Theme, bg: int, phase: float,
+                   playing: bool, paused: bool, width: int = 7) -> None:
+    glyphs = "▁▂▃▄▅▆▇█"
+    color = theme.accent if playing else (theme.accent2 if paused else theme.faint)
+    for i in range(width):
+        if playing:
+            value = (math.sin(phase * 5.2 + i * 1.17) + math.sin(phase * 8.7 + i * 0.63) + math.sin(phase * 3.1 + i * 2.1)) / 3.0
+            # schnelle, aber weiche Bewegung; niedrige Pegel bleiben sichtbar
+            level = 0.16 + 0.84 * (0.5 + 0.5 * value)
+            level = max(0.12, min(1.0, level))
+            idx = int(level * (len(glyphs) - 1) + 0.5)
+        elif paused:
+            idx = 2 + (i % 2 if i in (2, 5) else 0)
+        else:
+            idx = 0
+        ch = glyphs[idx]
+        cv.put(x + i, y, ch, color, bg, playing)
+
+
+def draw_cover_block(cv: Canvas, x: int, y: int, cols: int, rows: int,
+                     cells: list[list[tuple[str, int | None]]], theme: Theme, bg: int) -> None:
+    """Rahmen + ASCII-Cover (cols x rows Innenfläche)."""
+    cv.box(x, y, cols + 2, rows + 2, theme.border, bg, "COVER", theme.accent, True)
+    for ry in range(rows):
+        row_cells = cells[ry] if ry < len(cells) else []
+        for rx in range(cols):
+            if rx < len(row_cells):
+                ch, fg = row_cells[rx]
+            else:
+                ch, fg = " ", None
+            cv.set(x + 1 + rx, y + 1 + ry, ch, fg, bg, False)
+
+
+def draw_info_block(cv: Canvas, x: int, y: int, width: int, height: int,
+                    info: MediaInfo, pos: float, length: float, phase: float,
+                    theme: Theme, bg: int, player_count: int = 1) -> None:
+    if width <= 0 or height <= 0:
+        return
+    status = info.status.lower()
+    playing = status == "playing"
+    paused = status == "paused"
+    title = info.title or "Unbekannter Titel"
+    artist = info.artist or "Unbekannter Künstler"
+    album = info.album
+    label_fg = theme.muted
+    rule_fg = blend(bg, theme.fg, 0.16)
+
+    # Blockhöhe schätzen, um ihn vertikal zu zentrieren
+    title_lines = wrap_display(title, max(4, width - 2), 2)
+    artist_lines = wrap_display(artist, max(4, width - 2), 2)
+    show_album = bool(album and album.casefold() != title.casefold())
+    block_h = 1 + len(title_lines) + len(artist_lines) + (1 if show_album else 0) + 2 + 4 + 1
+    iy = y + max(0, (height - block_h) // 2)
+    cy = iy
+
+    # Kopfzeile
+    cv.put(x, cy, "JETZT LÄUFT", theme.accent, bg, True)
+    meta_right = ""
+    if info.player:
+        meta_right = f"[ {info.player} ]"
+        if player_count > 1:
+            meta_right += f"  {player_count} Player"
+    if meta_right:
+        rw = display_width(meta_right)
+        if x + width - rw > x + 12:
+            cv.put(x + width - rw, cy, meta_right, theme.muted, bg)
+    cy += 1
+
+    # Titel mit Akzentbalken
+    for line in title_lines:
+        cv.put(x, cy, "▌", theme.accent, bg, True)
+        cv.put(x + 2, cy, line, theme.fg, bg, True)
+        cy += 1
+    for line in artist_lines:
+        cv.put(x, cy, "▌", theme.border, bg)
+        cv.put(x + 2, cy, line, theme.accent2, bg)
+        cy += 1
+
+    if show_album:
+        cv.put(x, cy, "ALBUM", label_fg, bg, True)
+        cv.put(x + 7, cy, truncate_display(album, max(1, width - 7)), theme.dim, bg)
+        cy += 1
+
+    cy += 1  # Abstand
+    if cy + 5 >= y + height:
+        return
+
+    # Trennlinie + Fortschritt
+    cv.hline(x, cy, width, "─", rule_fg, bg)
+    cy += 1
+    if length > 0:
+        frac = max(0.0, min(1.0, pos / length)) if length else 0.0
+        bar_w = max(10, min(width, 64))
+        bar_text, filled = progress_bar(frac, bar_w)
+        end_x = cv.put(x, cy, bar_text, theme.accent, bg, False)
+        # ungefüllten Teil dimmen
+        for idx in range(filled, len(bar_text)):
+            cv.put(x + idx, cy, bar_text[idx], theme.bar_track, bg, False)
+        cy += 1
+        elapsed = format_time(pos)
+        total = format_time(length)
+        left = f"{elapsed} / {total}"
+        right = f"{int(round(frac * 100))} %"
+        cv.put(x, cy, left, theme.fg, bg)
+        cv.put(x + width - display_width(right), cy, right, theme.muted, bg)
+        cy += 1
+    else:
+        bar_w = max(10, min(width, 64))
+        bar_text, accent_idx = marquee_bar(phase, bar_w)
+        for idx, ch in enumerate(bar_text):
+            cv.put(x + idx, cy, ch, theme.accent if idx in accent_idx else theme.bar_track, bg, idx in accent_idx)
+        cy += 1
+        left = "LIVE  /  LÄNGE UNBEKANNT"
+        cv.put(x, cy, left, theme.fg, bg)
+        right = "LIVE"
+        cv.put(x + width - display_width(right), cy, right, theme.accent2, bg, True)
+        cy += 1
+
+    # Status + Equalizer
+    glyph, label = STATUS_LABEL.get(status, STATUS_LABEL["stopped"])
+    color = theme.accent if playing else (theme.accent2 if paused else theme.muted)
+    sx = cv.put(x, cy, glyph, color, bg, True)
+    sx = cv.put(sx + 1, cy, label, color, bg, True)
+    eq_x = x + width - 7
+    if eq_x > sx + 2:
+        draw_equalizer(cv, eq_x, cy, theme, bg, phase, playing, paused, 7)
+
+
+def draw_idle(cv: Canvas, x: int, y: int, width: int, height: int, theme: Theme, bg: int, phase: float) -> None:
+    if width < 20 or height < 4:
+        return
+    # Kassette als ASCII-Zeichnung, wenn genug Platz ist
+    if width >= 58 and height >= 14:
+        box_w = min(58, width)
+        box_h = 11
+        bx = x + (width - box_w) // 2
+        by = y + max(0, (height - (box_h + 6)) // 2)
+        cv.box(bx, by, box_w, box_h, theme.border, bg, "CASSETTE", theme.muted, True)
+        inner_y = by + 2
+        reel_w = 14
+        gap = max(2, (box_w - 4 - reel_w * 2) // 3)
+        lx = bx + 2 + gap
+        rx = bx + box_w - 2 - gap - reel_w
+        for reel_x, spin in ((lx, 1), (rx, -1)):
+            cv.box(reel_x, inner_y, reel_w, 5, theme.border_hi, bg)
+            cv.put(reel_x + 2, inner_y + 1, "─" * (reel_w - 4), theme.faint, bg)
+            # rotierende "Spulen"-Segmente
+            spin_idx = int(phase * 6 * spin) % 4
+            spinner = "·•*•"[spin_idx]
+            cv.put(reel_x + reel_w // 2 - 1, inner_y + 2, f"({spinner})", theme.accent, bg, True)
+            cv.put(reel_x + reel_w // 2 - 1, inner_y + 3, "╰─╯", theme.faint, bg)
+        mid = bx + box_w // 2
+        cv.put(mid - 1, inner_y + 2, "═══", theme.accent2, bg, True)
+        cv.put(bx + 3, by + box_h - 2, "═" * (box_w - 6), theme.faint, bg)
+        cv.put(bx + 3, by + box_h - 3, "▁▂▃▄▅▆▇█▇▆▅▄▃▂▁", theme.border, bg)
+        text_y = by + box_h + 2
+    else:
+        text_y = y + max(0, height // 2 - 2)
+    lines = [
+        ("KEIN PLAYER AKTIV", theme.accent, True),
+        ("Starte Musik oder ein Video in Spotify, Zen, VLC oder mpv.", theme.dim, False),
+        ("Der aktive MPRIS-Player wird automatisch erkannt.", theme.muted, False),
+    ]
+    for i, (text, color, bold) in enumerate(lines):
+        clipped = truncate_display(text, width)
+        tx = x + max(0, (width - display_width(clipped)) // 2)
+        if text_y + i < y + height:
+            cv.put(tx, text_y + i, clipped, color, bg, bold)
+    if text_y + 4 < y + height:
+        eq_w = 9
+        draw_equalizer(cv, x + (width - eq_w) // 2, text_y + 4, theme, bg, phase, False, False, eq_w)
+
+
+def build_frame(width: int, height: int, info: MediaInfo | None, pos: float, length: float,
+                cover_cells: list[list[tuple[str, int | None]]], theme: Theme,
+                phase: float, player_count: int = 1) -> Canvas:
+    cv = Canvas(width, height)
+    if width < 36 or height < 8:
+        # sehr kleines Terminal: schlichte Textzeilen ohne Rahmen
+        if info is None:
+            cv.put(0, 0, truncate_display("Kein Player aktiv", width), theme.muted, None)
+            return cv
+        y = 0
+        title_line = info.title or "Unbekannter Titel"
+        artist_line = info.artist or "Unbekannter Künstler"
+        cv.put(0, y, truncate_display(title_line, width), theme.fg, None, True)
+        y += 1
+        if y < height:
+            cv.put(0, y, truncate_display(artist_line, width), theme.accent2, None)
+            y += 1
+        if y < height and length > 0:
+            frac = max(0.0, min(1.0, pos / length))
+            bar, _ = progress_bar(frac, max(1, width))
+            cv.put(0, y, bar, theme.accent, None)
+            y += 1
+            if y < height:
+                cv.put(0, y, truncate_display(f"{format_time(pos)} / {format_time(length)}  {int(round(frac * 100))} %", width), theme.dim, None)
+        return cv
+
+    outer_margin_x = 2 if width >= 108 else (1 if width >= 82 else 0)
+    outer_margin_y = 1 if height >= 26 else 0
+    win_w = min(width - outer_margin_x * 2, 148)
+    win_h = min(height - outer_margin_y * 2, 40)
+    win_w = max(20, win_w)
+    win_h = max(5, win_h)
+    wx = (width - win_w) // 2
+    wy = (height - win_h) // 2
+    bg = theme.surface
+    cv.fill(wx, wy, win_w, win_h, bg)
+
+    # Fensterrahmen; Titel und Status werden in die obere Rahmenlinie gesetzt
+    cv.box(wx, wy, win_w, win_h, theme.border, bg)
+    title = " CINDER PLAYER "
+    status = info.status.lower() if info else "idle"
+    if info:
+        glyph, label = STATUS_LABEL.get(status, STATUS_LABEL["stopped"])
+        color = theme.accent if status == "playing" else (theme.accent2 if status == "paused" else theme.muted)
+        right_text = f" {glyph} {label} "
+    else:
+        color = theme.muted
+        right_text = " WARTET AUF PLAYER "
+    wt = display_width(title)
+    wr = display_width(right_text)
+    if win_w >= wt + wr + 8:
+        cv.put(wx + 2, wy, title, theme.accent, bg, True)
+    if win_w >= wr + 4:
+        cv.put(wx + win_w - wr - 2, wy, right_text, color, bg, True)
+    elif win_w >= display_width(label) + 6:
+        cv.put(wx + win_w - display_width(label) - 4, wy, f" {label} ", color, bg, True)
+
+    # Innenbereich
+    content_x = wx + 2
+    content_w = win_w - 4
+    top_pad = 1
+    bottom_pad = 1
+    footer_y = wy + win_h - 2
+    content_y = wy + 1 + top_pad
+    inner_h = win_h - (2 + top_pad + bottom_pad + 1)  # Rahmen oben/unten + Footer + Pads
+    if inner_h < 3:
+        inner_h = max(1, win_h - 3)
+        footer_y = wy + win_h - 1
+    if inner_h < 1:
+        inner_h = 1
+
+    if info is None:
+        draw_idle(cv, content_x, content_y, content_w, inner_h, theme, bg, phase)
+    else:
+        use_columns = content_w >= 62 and inner_h >= 11
+        if use_columns:
+            # Coverblock mit Rahmen: verfügbare Innenhöhe inner_h-2
+            max_cover_h = min(inner_h - 2, 28)
+            if max_cover_h < 6:
+                max_cover_h = max(4, inner_h - 2)
+            frac_w = max(24, int(content_w * 0.40))
+            cover_w = min(frac_w, max_cover_h * 2, 60)
+            cover_w = max(16, cover_w - (cover_w % 2))
+            cover_h = max(4, cover_w // 2)
+            if cover_h > max_cover_h:
+                cover_h = max_cover_h
+                cover_w = cover_h * 2
+            gap = 4 if content_w >= 78 else 2
+            info_x = content_x + cover_w + 2 + gap
+            info_w = wx + win_w - 2 - info_x
+            # vertikal zentrieren, falls Platz
+            block_h = cover_h + 2
+            cover_y = content_y + max(0, (inner_h - block_h) // 2)
+            draw_cover_block(cv, content_x, cover_y, cover_w, cover_h, cover_cells, theme, bg)
+            draw_info_block(cv, info_x, cover_y, info_w, block_h, info, pos, length, phase, theme, bg, player_count)
+        else:
+            # Schmale Ansicht: Cover (falls Platz) über der Info, sonst nur Text
+            show_cover = inner_h >= 17 and content_w >= 28
+            if show_cover:
+                cover_h = min(12, inner_h - 12)
+                cover_h = max(5, cover_h)
+                cover_w = min(content_w - 2, cover_h * 2)
+                cover_h = max(4, cover_w // 2)
+                cover_x = content_x + max(0, (content_w - cover_w - 2) // 2)
+                draw_cover_block(cv, cover_x, content_y, cover_w, cover_h, cover_cells, theme, bg)
+                info_y = content_y + cover_h + 2
+                info_h = inner_h - (cover_h + 2)
+                draw_info_block(cv, content_x, info_y, content_w, info_h, info, pos, length, phase, theme, bg, player_count)
+            else:
+                draw_info_block(cv, content_x, content_y, content_w, inner_h, info, pos, length, phase, theme, bg, player_count)
+
+    # Trennlinie + Footer
+    if footer_y > wy:
+        rule_color = blend(bg, theme.fg, 0.14)
+        if footer_y - 1 >= content_y + inner_h:
+            cv.hline(wx + 1, footer_y - 1, win_w - 2, "─", rule_color, bg)
+        if content_w >= 88:
+            hints = [("Leertaste", "Play/Pause"), ("←/→", "±5s"), ("p/n", "Titel"),
+                     ("Tab", "Player"), ("r", "Neu laden"), ("q", "Beenden")]
+        elif content_w >= 52:
+            hints = [("Space", "Play/Pause"), ("←/→", "±5s"), ("p/n", "Titel"), ("q", "Ende")]
+        else:
+            hints = [("q", "Ende")]
+        draw_key_hints(cv, footer_y, content_x, content_w, hints, theme, bg)
+    return cv
+
+
+# ---------------------------------------------------------------------------
+# App / Schleife
+# ---------------------------------------------------------------------------
+
+class PlayerApp:
+    def __init__(self, source, theme: Theme, once: bool = False):
+        self.source = source
+        self.theme = theme
+        self.cover = CoverStore(theme)
+        self.once = once
+        self.info: MediaInfo | None = None
+        self.players: list[str] = []
+        self.pos = 0.0
+        self.length = 0.0
+        self.pos_stamp = time.monotonic()
+        self.last_poll = 0.0
+        self.poll_interval = 0.6
+        self.phase = 0.0
+        self.last_frame = 0.0
+        self.cover_cols = 0
+        self.cover_rows = 0
+        self.cover_seed = ""
+        self.running = True
+        self.notice = ""
+        self.notice_until = 0.0
+
+    # -- Datenabruf -----------------------------------------------------------
+    def poll(self, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and now - self.last_poll < self.poll_interval:
+            return
+        self.last_poll = now
+        info, players = self.source.poll()
+        self.players = players
+        if info is not None:
+            info.clean()
+            # lokale Position fortschreiben, wenn noch derselbe Titel läuft
+            self.pos = max(0.0, info.position)
+            self.pos_stamp = now
+            self.length = info.length if info.length and math.isfinite(info.length) and info.length > 0 else 0.0
+            if self.length:
+                self.pos = min(self.pos, self.length)
+        else:
+            self.pos = 0.0
+            self.length = 0.0
+            self.pos_stamp = now
+        self.info = info
+
+    def current_pos(self) -> float:
+        if self.info is None:
+            return 0.0
+        if self.info.playing:
+            pos = self.pos + max(0.0, time.monotonic() - self.pos_stamp)
+            if self.length > 0:
+                pos = min(pos, self.length)
+            return pos
+        return self.pos
+
+    def _set_notice(self, text: str, seconds: float = 2.2) -> None:
+        self.notice = text
+        self.notice_until = time.monotonic() + seconds
+
+    # -- Aktionen -------------------------------------------------------------
+    def action_play_pause(self) -> None:
+        self.source.play_pause()
+        self.poll(force=True)
+        self._set_notice("Play/Pause")
+
+    def action_next(self) -> None:
+        self.source.next()
+        self.poll(force=True)
+        self._set_notice("Nächster Titel")
+
+    def action_previous(self) -> None:
+        self.source.previous()
+        self.poll(force=True)
+        self._set_notice("Vorheriger Titel")
+
+    def action_seek(self, delta: float) -> None:
+        target = max(0.0, self.current_pos() + delta)
+        if self.length > 0:
+            target = min(self.length, target)
+        self.source.seek_to(target)
+        self.pos = target
+        self.pos_stamp = time.monotonic()
+        if self.info is not None:
+            self.info.position = target
+        self._set_notice(f"Spule {delta:+.0f}s")
+
+    def action_cycle(self) -> None:
+        self.source.cycle_player()
+        self.poll(force=True)
+        if self.info:
+            self._set_notice(f"Player: {self.info.player}")
+        else:
+            self._set_notice("Kein Player")
+
+    def action_refresh(self) -> None:
+        self.source.refresh()
+        self.cover.reset()
+        self.last_poll = 0.0
+        self.poll(force=True)
+        self._set_notice("Neu geladen")
+
+    # -- Frame ---------------------------------------------------------------
+    def _cover_for_layout(self, width: int, height: int, wait: bool = False) -> tuple[list, int, int]:
+        """Ermittelt Covergröße passend zum Layout und liefert die Zellen."""
+        if self.info is None:
+            return [], 0, 0
+        outer_margin_x = 2 if width >= 108 else (1 if width >= 82 else 0)
+        outer_margin_y = 1 if height >= 26 else 0
+        win_w = min(width - outer_margin_x * 2, 148)
+        win_h = min(height - outer_margin_y * 2, 40)
+        content_w = max(0, win_w - 4)
+        inner_h = max(1, win_h - 5)
+        use_columns = content_w >= 62 and inner_h >= 11
+        if use_columns:
+            max_cover_h = min(inner_h - 2, 28)
+            if max_cover_h < 6:
+                max_cover_h = max(4, inner_h - 2)
+            frac_w = max(24, int(content_w * 0.40))
+            cover_w = min(frac_w, max_cover_h * 2, 60)
+            cover_w = max(16, cover_w - (cover_w % 2))
+            cover_h = max(4, cover_w // 2)
+            if cover_h > max_cover_h:
+                cover_h = max_cover_h
+                cover_w = cover_h * 2
+        else:
+            show_cover = inner_h >= 17 and content_w >= 28
+            if not show_cover:
+                return [], 0, 0
+            cover_h = min(12, inner_h - 12)
+            cover_h = max(5, cover_h)
+            cover_w = min(content_w - 2, cover_h * 2)
+            cover_h = max(4, cover_w // 2)
+        url = self.info.art_url
+        seed = f"{self.info.title}|{self.info.artist}" or self.info.player or "cinder"
+        if wait:
+            cells = self.cover.wait(url, seed, cover_w, cover_h, timeout=5.0)
+        else:
+            cells = self.cover.get(url, seed, cover_w, cover_h)
+        return cells, cover_w, cover_h
+
+    def make_frame(self, width: int, height: int, wait_cover: bool = False) -> Canvas:
+        cells, cw, ch = self._cover_for_layout(width, height, wait=wait_cover)
+        self.cover_cols, self.cover_rows = cw, ch
+        pos = self.current_pos()
+        return build_frame(width, height, self.info, pos, self.length, cells, self.theme,
+                           self.phase, max(1, len(self.players)))
+
+    def render_to(self, out, ansi: bool) -> None:
+        if ansi:
+            out.write("\x1b[H" + self.make_frame(self._cols, self._rows).render_ansi())
+            out.flush()
+        else:
+            out.write(self.make_frame(self._cols, self._rows, wait_cover=True).render_plain())
+            out.flush()
+
+    # -- Interaktion ---------------------------------------------------------
+    @staticmethod
+    def _parse_keys(buf: bytes) -> tuple[list[str], bytes]:
+        """Zerlegt Eingabebytes in Tasten; unvollständige Escape-Sequenz bleibt übrig."""
+        keys: list[str] = []
+        i = 0
+        n = len(buf)
+        while i < n:
+            b = buf[i]
+            if b == 0x1B:
+                if i + 1 >= n:
+                    # einzelnes ESC: der Aufrufer wartet kurz, ob noch Sequenzbytes folgen
+                    return keys, buf[i:]
+                if buf[i + 1:i + 2] == b"[":
+                    j = i + 2
+                    while j < n and not (0x40 <= buf[j] <= 0x7E):
+                        j += 1
+                    if j >= n:
+                        return keys, buf[i:]
+                    seq = buf[i:j + 1].decode("ascii", "ignore")
+                    final = seq[-1]
+                    if final == "C":
+                        keys.append("right")
+                    elif final == "D":
+                        keys.append("left")
+                    elif final == "A":
+                        keys.append("up")
+                    elif final == "B":
+                        keys.append("down")
+                    elif final == "Z":
+                        keys.append("shift_tab")
+                    i = j + 1
+                    continue
+                keys.append("esc")
+                i += 1
+                continue
+            if b in (10, 13):
+                keys.append("enter")
+                i += 1
+                continue
+            try:
+                ch = bytes([b]).decode("utf-8")
+            except UnicodeDecodeError:
+                i += 1
+                continue
+            if 32 <= b < 127:
+                keys.append(ch)
+            i += 1
+        return keys, b""
+
+    def handle_key(self, key: str) -> None:
+        if key in ("q", "Q", "esc"):
+            self.running = False
+        elif key in (" ", "k"):
+            self.action_play_pause()
+        elif key in ("n", "."):
+            self.action_next()
+        elif key in ("p", ","):
+            self.action_previous()
+        elif key in ("right", "l"):
+            self.action_seek(5.0)
+        elif key in ("left", "h"):
+            self.action_seek(-5.0)
+        elif key == ">":
+            self.action_seek(30.0)
+        elif key == "<":
+            self.action_seek(-30.0)
+        elif key in ("tab", "\t"):
+            self.action_cycle()
+        elif key == "r":
+            self.action_refresh()
+
+    def run(self) -> int:
+        if not sys.stdin.isatty() or not sys.stdout.isatty():
+            sys.stderr.write("rice-player braucht ein Terminal (oder --once für Textausgabe).\n")
+            return 2
+        self.poll(force=True)
+        fd_in = sys.stdin.fileno()
+        fd_out = sys.stdout.fileno()
+        old_term = termios.tcgetattr(fd_in)
+        stop = {"flag": False}
+
+        def on_signal(_signum, _frame):
+            stop["flag"] = True
+
+        old_int = signal.signal(signal.SIGINT, on_signal)
+        old_term_sig = signal.signal(signal.SIGTERM, on_signal)
+        old_winch = signal.signal(signal.SIGWINCH, lambda *_: None)
+        buf = b""
+        try:
+            tty.setcbreak(fd_in)
+            # Alternate Screen, Cursor aus, Autowrap aus, Synchronized Output an
+            os.write(fd_out, b"\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?2026h\x1b[2J\x1b[H")
+            last_draw = 0.0
+            while self.running and not stop["flag"]:
+                now = time.monotonic()
+                if now - self.last_poll >= self.poll_interval:
+                    self.poll(force=True)
+                try:
+                    size = os.get_terminal_size(fd_out)
+                    cols, rows = max(1, size.columns), max(1, size.lines)
+                except OSError:
+                    cols, rows = 120, 36
+                self._cols, self._rows = cols, rows
+                self.phase = now
+                # Animation ~8 fps; zeichnen nur wenn nötig (spart CPU bei Pause)
+                frame_interval = 0.11 if (self.info and (self.info.playing or self.info is None)) else 0.25
+                if now - last_draw >= frame_interval or cols != getattr(self, "_drawn_cols", -1) or rows != getattr(self, "_drawn_rows", -1):
+                    frame = self.make_frame(cols, rows)
+                    frame_text = "\x1b[?2026h\x1b[H" + frame.render_ansi() + "\x1b[?2026l"
+                    try:
+                        os.write(fd_out, frame_text.encode("utf-8", "replace"))
+                    except OSError:
+                        break
+                    last_draw = now
+                    self._drawn_cols, self._drawn_rows = cols, rows
+                timeout = max(0.01, min(0.12, frame_interval - (time.monotonic() - last_draw)))
+                try:
+                    ready, _, _ = select.select([fd_in], [], [], timeout)
+                except (OSError, ValueError):
+                    ready = []
+                if ready:
+                    try:
+                        chunk = os.read(fd_in, 256)
+                    except OSError:
+                        break
+                    if not chunk:
+                        break
+                    buf += chunk
+                    keys, buf = self._parse_keys(buf)
+                    # Einzelnes ESC: kurz auf den Rest einer CSI-Sequenz warten (Pfeiltasten)
+                    if buf == b"\x1b":
+                        more, _, _ = select.select([fd_in], [], [], 0.03)
+                        if more:
+                            try:
+                                extra = os.read(fd_in, 16)
+                            except OSError:
+                                extra = b""
+                            if extra:
+                                buf += extra
+                                got, buf = self._parse_keys(buf)
+                                keys.extend(got)
+                        if buf == b"\x1b":
+                            keys.append("esc")
+                            buf = b""
+                    for key in keys:
+                        self.handle_key(key)
+                        if not self.running:
+                            break
+        finally:
+            signal.signal(signal.SIGINT, old_int)
+            signal.signal(signal.SIGTERM, old_term_sig)
+            signal.signal(signal.SIGWINCH, old_winch)
+            try:
+                termios.tcsetattr(fd_in, termios.TCSADRAIN, old_term)
+            except termios.error:
+                pass
+            try:
+                os.write(fd_out, b"\x1b[?2026l\x1b[?7h\x1b[0m\x1b[?25h\x1b[?1049l")
+            except OSError:
+                pass
+        return 0
+
+    def run_once(self, width: int, height: int, color: bool) -> int:
+        self.poll(force=True)
+        cells, cw, ch = self._cover_for_layout(width, height, wait=True)
+        self.phase = 12.34
+        frame = self.make_frame(width, height, wait_cover=True)
+        sys.stdout.write(frame.render_ansi() if color else frame.render_plain())
+        return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="rice-player",
+        description="Cinder-Medienplayer als Terminal-Oberfläche (Cover, Artist, Fortschritt in Textzeichen).",
+    )
+    parser.add_argument("--demo", action="store_true", help="Demo-Titel ohne echten MPRIS-Player anzeigen")
+    parser.add_argument("--once", action="store_true", help="ein Bild ausgeben und beenden (kein TTY nötig)")
+    parser.add_argument("--color", action="store_true", help="bei --once ANSI-Farben ausgeben")
+    parser.add_argument("--width", type=int, default=0, help="Breite für --once (Standard: Terminalbreite/120)")
+    parser.add_argument("--height", type=int, default=0, help="Höhe für --once (Standard: Terminalhöhe/36)")
+    parser.add_argument("--player", metavar="NAME", help="MPRIS-Player fest wählen (z. B. spotify)")
+    args = parser.parse_args(argv)
+
+    script_path = Path(__file__).resolve()
+    theme = load_theme(script_path)
+    if args.demo:
+        source = DemoSource()
+    else:
+        source = MprisSource()
+        if args.player:
+            source.pin = args.player
+    app = PlayerApp(source, theme, once=args.once)
+    if args.once:
+        width = args.width or (shutil.get_terminal_size((120, 36)).columns)
+        height = args.height or (shutil.get_terminal_size((120, 36)).lines)
+        return app.run_once(max(1, width), max(1, height), args.color)
+    return app.run()
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit(130)

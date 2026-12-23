@@ -1,0 +1,176 @@
+/* Aurora – weiche, mehrstufige Farbwaesche aus der Wallpaper-Palette:
+ * Primär-, Sekundär- und Tertiärton laufen diagonal ineinander, bleiben
+ * aber mit Surface gemischt und damit ruhig lesbar.
+ * Wird von rice-appearance nach style.css gehaengt. */
+
+tooltip {
+    color: @on_surface;
+    background-color: alpha(@surface_container_high, 0.82);
+    background-image: linear-gradient(
+        135deg,
+        alpha(@primary, 0.24) 0%,
+        alpha(@surface_container_high, 0.72) 48%,
+        alpha(@tertiary, 0.20) 100%
+    );
+    border: 1px solid alpha(mix(@primary, @on_surface, 0.40), 0.48);
+    border-radius: __RADIUS__px;
+    padding: 8px 13px;
+    box-shadow:
+        0 8px 20px alpha(@scrim, 0.38),
+        inset 0 1px 0 alpha(@on_surface, 0.16);
+}
+
+tooltip label {
+    color: @on_surface;
+}
+
+.modules-left,
+.modules-right,
+.modules-center {
+    color: @on_surface;
+    border-radius: __RADIUS__px;
+    background-color: alpha(@surface_container, __ALPHA__);
+    border: 1px solid alpha(mix(@outline_variant, @primary, 0.45), 0.42);
+}
+
+.modules-left,
+.modules-right {
+    background-image: linear-gradient(
+        135deg,
+        alpha(mix(@primary, @surface_container, 0.42), 0.55) 0%,
+        alpha(@surface_container, __ALPHA__) 38%,
+        alpha(mix(@secondary, @surface_container, 0.30), 0.46) 68%,
+        alpha(mix(@tertiary, @surface_container, 0.24), 0.42) 100%
+    );
+    box-shadow:
+        0 5px 16px alpha(@scrim, 0.32),
+        0 0 14px alpha(@primary, 0.10),
+        inset 0 1px 0 alpha(@on_surface, 0.16);
+}
+
+/* Mitte: volle Aurora-Bahn, ein wenig satter */
+.modules-center {
+    background-image: linear-gradient(
+        135deg,
+        alpha(mix(@primary, @surface_container, 0.55), 0.68) 0%,
+        alpha(@surface_container, __ALPHA__) 36%,
+        alpha(mix(@secondary, @surface_container, 0.42), 0.58) 66%,
+        alpha(mix(@tertiary, @surface_container, 0.36), 0.56) 100%
+    );
+    border-color: alpha(mix(@primary, @tertiary, 0.45), 0.54);
+    box-shadow:
+        0 6px 18px alpha(@scrim, 0.34),
+        0 0 16px alpha(@primary, 0.18),
+        inset 0 1px 0 alpha(@on_surface, 0.20);
+}
+
+#workspaces button {
+    background-color: transparent;
+    background-image: none;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    color: alpha(@on_surface, 0.70);
+    padding: 2px 7px;
+    margin: 1px 0;
+    text-shadow: none;
+    box-shadow: none;
+    transition: background-color 0.20s ease, color 0.20s ease, box-shadow 0.20s ease;
+}
+
+#workspaces button:hover {
+    color: @on_surface;
+    background-color: alpha(@on_surface, 0.08);
+    background-image: linear-gradient(
+        135deg,
+        alpha(@primary, 0.18),
+        alpha(@secondary, 0.12)
+    );
+    border: 1px solid alpha(@primary, 0.24);
+    box-shadow: inset 0 1px 0 alpha(@on_surface, 0.14);
+}
+
+#workspaces button.active {
+    color: @on_primary;
+    background-color: alpha(@primary, 0.85);
+    background-image: linear-gradient(
+        135deg,
+        shade(@primary, 1.10) 0%,
+        @primary 50%,
+        mix(@primary, @secondary, 0.45) 100%
+    );
+    border: 1px solid alpha(@on_surface, 0.26);
+    padding: 2px 10px;
+    box-shadow:
+        inset 0 1px 0 alpha(@on_surface, 0.34),
+        0 2px 9px alpha(@primary, 0.32);
+    text-shadow: 0 1px 1px alpha(@scrim, 0.22);
+}
+
+#workspaces button.active:hover {
+    background-image: linear-gradient(
+        135deg,
+        shade(@primary, 1.08) 0%,
+        shade(@primary, 0.97) 52%,
+        mix(@primary, @secondary, 0.55) 100%
+    );
+}
+
+#workspaces button.urgent {
+    color: @error;
+    background-color: alpha(@error, 0.16);
+    background-image: linear-gradient(
+        135deg,
+        alpha(@error, 0.28),
+        alpha(@tertiary, 0.14)
+    );
+    border: 1px solid alpha(@error, 0.44);
+    box-shadow:
+        inset 0 1px 0 alpha(@on_surface, 0.12),
+        0 0 8px alpha(@error, 0.20);
+}
+
+#clock {
+    color: mix(@primary, @on_surface, 0.22);
+    font-weight: 600;
+    text-shadow: 0 1px 2px alpha(@scrim, 0.30);
+}
+
+#mpris,
+#cpu,
+#memory,
+#network,
+#bluetooth,
+#battery,
+#custom-power,
+#custom-power-profile,
+#custom-mako,
+#pulseaudio,
+#tray,
+#custom-sep,
+#custom-gpu {
+    text-shadow: 0 1px 2px alpha(@scrim, 0.26);
+}
+
+#image {
+    border: 1px solid alpha(@on_surface, 0.20);
+    box-shadow: inset 0 1px 0 alpha(@on_surface, 0.22);
+}
+
+#network:hover,
+#bluetooth:hover,
+#pulseaudio:hover,
+#battery:hover,
+#custom-power:hover,
+#custom-power-profile:hover,
+#custom-mako:hover,
+#mpris:hover,
+#clock:hover {
+    background-color: alpha(@primary, 0.12);
+    background-image: linear-gradient(
+        135deg,
+        alpha(@primary, 0.16),
+        alpha(@tertiary, 0.08)
+    );
+    border-radius: 9px;
+    box-shadow: inset 0 1px 0 alpha(@on_surface, 0.16);
+}

@@ -12,12 +12,13 @@
         },
         "padding": {
             "left": 2,
-            "right": 4
+            "right": 2
         }
     },
     "display": {
         "separator": "  ",
-        "key": { "width": 14 },
+        "disableLinewrap": true,
+        "key": { "width": 12 },
         "color": {
             "keys": "#{{colors.primary.default.hex_stripped}}",
             "output": "#{{colors.on_surface.default.hex_stripped}}"
@@ -42,7 +43,7 @@
         { "type": "de", "key": "Desktop" },
         { "type": "terminal", "key": "Terminal" },
         { "type": "cpu", "key": "CPU" },
-        { "type": "gpu", "key": "GPU" },
+        { "type": "gpu", "key": "GPU", "hideType": "integrated" },
         { "type": "memory", "key": "RAM" },
         { "type": "disk", "key": "Disk" },
         { "type": "localip", "key": "IP" },

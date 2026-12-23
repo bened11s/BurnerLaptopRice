@@ -1371,6 +1371,24 @@ class WallhavenWindow(Gtk.ApplicationWindow):
         mode = theme.get("mode", "auto")
         return mode if isinstance(mode, str) else "auto"
 
+    def _theme_static_info(self) -> dict | None:
+        theme = ui.load_json(
+            "theme.json",
+            {"name": "dynamic", "flavour": "default", "mode": "auto", "variant": "auto"},
+        )
+        name = theme.get("name", "dynamic")
+        if not isinstance(name, str) or not name or name == "dynamic":
+            return None
+        flavour = theme.get("flavour", "default")
+        mode = theme.get("mode", "auto")
+        if not isinstance(flavour, str) or mode not in ("dark", "light"):
+            return None
+        path = os.path.join(ui.RICE, "config", "themes", "schemes", name, flavour, f"{mode}.txt")
+        if not os.path.isfile(path):
+            return None
+        label = name if flavour == "default" else f"{name} {flavour}"
+        return {"name": name, "flavour": flavour, "mode": mode, "label": label}
+
     def _theme_target(self, item: dict) -> str:
         if item.get("local"):
             return os.path.realpath(item["local"])
@@ -1408,6 +1426,10 @@ class WallhavenWindow(Gtk.ApplicationWindow):
                 button.remove_css_class("active")
 
     def _theme_label(self, resolved_variant: str, resolved_mode: str, pinned: str) -> str:
+        static = self._theme_static_info()
+        if static is not None:
+            mode_label = ui.MODE_LABELS.get(static["mode"], static["mode"])
+            return f"{static['label']} · {mode_label} · festes Schema"
         variant = ui.VARIANT_LABELS.get(resolved_variant, resolved_variant)
         mode = ui.MODE_LABELS.get(resolved_mode, resolved_mode)
         text = f"{variant} · {mode}"
@@ -1426,7 +1448,7 @@ class WallhavenWindow(Gtk.ApplicationWindow):
 
     def on_theme_style(self, value: str):
         item = self.selected_item()
-        if item is None:
+        if item is None or self._theme_static_info() is not None:
             return
         target = self._theme_target(item)
         self.theme_pin_cache[target] = "" if value == "auto" else value
@@ -1447,8 +1469,9 @@ class WallhavenWindow(Gtk.ApplicationWindow):
             self.theme_status.set_text("Aktuelles Desktop-Theme")
             return
 
-        self.theme_style_grid.set_sensitive(True)
-        pinned = self._theme_pinned(item)
+        static = self._theme_static_info()
+        self.theme_style_grid.set_sensitive(static is None)
+        pinned = self._theme_pinned(item) if static is None else ""
         self._set_theme_buttons(pinned or "auto")
 
         image = self._theme_preview_image(item)
@@ -1459,6 +1482,8 @@ class WallhavenWindow(Gtk.ApplicationWindow):
         variant = pinned or self._theme_global_variant()
         mode = self._theme_mode()
         key = f"{image}|{variant}|{mode}"
+        if static is not None:
+            key = f"{image}|static|{static['name']}/{static['flavour']}/{static['mode']}"
         if not force and key == self.theme_schedule_key:
             return
         self.theme_schedule_key = key

@@ -71,14 +71,37 @@ input_path = '$RICE_DIR/config/matugen/templates/gtk-colors.css'
 output_path = '$HOME/.config/gtk-4.0/burner-colors.css'
 EOF
 
-	local resolved mode variant mt mm log line resolved_mode resolved_variant
+	local resolved name flavour static mode variant mt mm log line resolved_mode resolved_variant
 	local -a select
 	resolved=$("$RICE_DIR/scripts/rice-theme" resolve "$img" 2>/dev/null) ||
-		resolved='{"mode":"auto","variant":"auto","matugen_type":"scheme-smart","matugen_mode":"smart","pinned":null}'
+		resolved='{"name":"dynamic","flavour":"default","mode":"auto","variant":"auto","matugen_type":"scheme-smart","matugen_mode":"smart","pinned":null,"static":false}'
+	name=$(printf '%s' "$resolved" | jq -r '.name // "dynamic"')
+	flavour=$(printf '%s' "$resolved" | jq -r '.flavour // "default"')
+	static=$(printf '%s' "$resolved" | jq -r '.static // false')
 	mode=$(printf '%s' "$resolved" | jq -r '.mode // "auto"')
 	variant=$(printf '%s' "$resolved" | jq -r '.variant // "auto"')
 	mt=$(printf '%s' "$resolved" | jq -r '.matugen_type // "scheme-smart"')
 	mm=$(printf '%s' "$resolved" | jq -r '.matugen_mode // "smart"')
+
+	# Festes Schema (Hyprland-Rice): Farben direkt aus der Schema-Datei,
+	# nicht aus dem Wallpaper neu berechnen.
+	if [ "$static" = true ] && [ "$name" != dynamic ]; then
+		if "$RICE_DIR/scripts/rice-theme-render.py" render "$name" "$flavour" "$mode" "$RICE_DIR" "$HOME"; then
+			jq -n --arg wallpaper "$(readlink -f "$img")" --arg name "$name" \
+				--arg flavour "$flavour" --arg mode "$mode" --arg variant "$variant" \
+				'{wallpaper:$wallpaper, name:$name, flavour:$flavour, mode:$mode,
+				  variant:$variant, pinned:null, resolved_mode:$mode,
+				  resolved_variant:null, scheme_name:$name, scheme_flavour:$flavour,
+				  scheme_mode:$mode}' >"$STATE/theme-current.json.tmp" &&
+				mv -f "$STATE/theme-current.json.tmp" "$STATE/theme-current.json"
+		else
+			rm -f "$STATE/theme-current.json"
+			notify-send -a "rice-wall" "Farben" "Schema $name/$flavour/$mode konnte nicht gerendert werden" 2>/dev/null || true
+		fi
+		gtk_on
+		return 0
+	fi
+
 	log="$STATE/.matugen.$$.log"
 	# Standard: dominante Farbe des Wallpapers statt der hellsten Teilflaeche.
 	if [ -n "${MATUGEN_PREFER:-}" ]; then
@@ -99,9 +122,11 @@ EOF
 		jq -n --arg wallpaper "$(readlink -f "$img")" --arg mode "$mode" \
 			--arg variant "$variant" --arg pinned "$(printf '%s' "$resolved" | jq -r '.pinned // ""')" \
 			--arg rm "$resolved_mode" --arg rv "$resolved_variant" \
-			'{wallpaper:$wallpaper, mode:$mode, variant:$variant,
-			  pinned:(if $pinned == "" then null else $pinned end),
-			  resolved_mode:$rm, resolved_variant:$rv}' >"$STATE/theme-current.json.tmp" &&
+			'{wallpaper:$wallpaper, name:"dynamic", flavour:"default", mode:$mode,
+			  variant:$variant, pinned:(if $pinned == "" then null else $pinned end),
+			  resolved_mode:$rm, resolved_variant:$rv,
+			  scheme_name:"dynamic", scheme_flavour:"default", scheme_mode:$mode}' \
+			>"$STATE/theme-current.json.tmp" &&
 			mv -f "$STATE/theme-current.json.tmp" "$STATE/theme-current.json"
 	else
 		rm -f "$STATE/theme-current.json"
@@ -177,7 +202,13 @@ apply() {
 	ln -sfn "$img" "$CURRENT"
 	printf '%s\n' "$img" >"$STATE/wallpaper"
 
-	gen_colors "$img"
+	# Bei festem Theme (Hyprland-Rice) bleibt die Palette beim Wallpaper-
+	# wechsel unveraendert; nur das dynamische Theme faerbt neu.
+	local theme_name
+	theme_name=$("$RICE_DIR/scripts/rice-theme" resolve "$img" 2>/dev/null | jq -r '.name // "dynamic"' 2>/dev/null || echo dynamic)
+	if [ "$theme_name" = dynamic ]; then
+		gen_colors "$img"
+	fi
 	reload_clients
 
 	echo "$img"

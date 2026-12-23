@@ -15,37 +15,37 @@ window {
 	anchor: center;
 	width: 520px;
 	border: 1px solid;
-	border-color: #41484dcc;
+	border-color: #44474ecc;
 	border-radius: 18px;
-	background-color: #1c2024;
+	background-color: #1f1f22;
 	padding: 14px;
 }
 
 mainbox {
 	spacing: 10px;
-	background-color: #1c2024;
+	background-color: #1f1f22;
 	children: [ "inputbar", "listview", "message" ];
 }
 
 inputbar {
 	padding: 10px 14px;
 	border-radius: 12px;
-	background-color: #262a2e;
-	text-color: #dfe3e7;
+	background-color: #292a2c;
+	text-color: #e4e2e5;
 	children: [ "prompt", "entry" ];
 }
 
 prompt {
 	padding: 0px 10px 0px 0px;
-	background-color: #262a2e;
-	text-color: #93cdf6;
+	background-color: #292a2c;
+	text-color: #b4c7f0;
 }
 
 entry {
-	background-color: #262a2e;
-	text-color: #dfe3e7;
+	background-color: #292a2c;
+	text-color: #e4e2e5;
 	placeholder: "Suchen…";
-	placeholder-color: #8b9198;
+	placeholder-color: #8f9099;
 }
 
 listview {
@@ -56,8 +56,8 @@ listview {
 	fixed-height: true;
 	dynamic: true;
 	cycle: true;
-	background-color: #1c2024;
-	text-color: #dfe3e7;
+	background-color: #1f1f22;
+	text-color: #e4e2e5;
 }
 
 element {
@@ -65,7 +65,7 @@ element {
 	border-radius: 12px;
 	spacing: 10px;
 	background-color: transparent;
-	text-color: #dfe3e7;
+	text-color: #e4e2e5;
 }
 
 element normal.normal {
@@ -74,8 +74,8 @@ element normal.normal {
 }
 
 element selected.normal {
-	background-color: #93cdf6;
-	text-color: #00344d;
+	background-color: #b4c7f0;
+	text-color: #1e3051;
 }
 
 element-icon {
@@ -91,13 +91,13 @@ element-text {
 }
 
 message {
-	background-color: #1c2024;
-	text-color: #8b9198;
+	background-color: #1f1f22;
+	text-color: #8f9099;
 }
 
 textbox {
 	padding: 10px 14px;
 	border-radius: 12px;
-	background-color: #262a2e;
-	text-color: #dfe3e7;
+	background-color: #292a2c;
+	text-color: #e4e2e5;
 }

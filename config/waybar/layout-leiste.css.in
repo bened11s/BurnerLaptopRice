@@ -1,0 +1,31 @@
+/* Layout: Leiste – durchgehendes klassisches Panel über die ganze Breite.
+ * Die einzelnen Modulgruppen werden transparent, die Fläche liegt im Fenster. */
+
+window#waybar {
+    background-color: alpha(@surface_container, __ALPHA__);
+    background-image: linear-gradient(
+        to bottom,
+        alpha(mix(@surface_container, @on_surface, 0.07), __ALPHA__) 0%,
+        alpha(@surface_container, __ALPHA__) 55%,
+        alpha(mix(@surface_container, @surface_container_lowest, 0.38), __ALPHA__) 100%
+    );
+    border: none;
+    border-bottom: 1px solid alpha(mix(@outline_variant, @primary, 0.12), 0.55);
+    border-radius: 0;
+    padding: 0;
+    box-shadow:
+        0 2px 10px alpha(@scrim, 0.32),
+        inset 0 -1px 0 alpha(@scrim, 0.24);
+}
+
+.modules-left,
+.modules-center,
+.modules-right {
+    color: mix(@on_surface_variant, @on_surface, 0.22);
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 0;
+    padding: 0 10px;
+    box-shadow: none;
+}

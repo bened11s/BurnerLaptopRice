@@ -1,53 +1,150 @@
-/* Liquid Glass – Glanzkanten und mehr Transparenz (von rice-appearance angehaengt) */
+/* Liquid Glass – gerauchtes Glas mit klarer Lichtkante statt grellem Weiss:
+ * kuehle Transluzenz, ein schmaler Glanz oben, ein weicher Wurf nach unten.
+ * Wird von rice-appearance nach style.css gehaengt. */
+
 tooltip {
-    background-color: alpha(@surface_container_high, 0.72);
-    border: 1px solid alpha(@on_surface, 0.26);
-    border-radius: __RADIUS__px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), inset 0 -1px 0 alpha(@scrim, 0.30), 0 6px 18px alpha(@scrim, 0.38);
+    color: @on_surface;
+    background-color: alpha(@surface_container_high, 0.58);
+    background-image: linear-gradient(
+        155deg,
+        rgba(255, 255, 255, 0.22) 0%,
+        alpha(@surface_container_high, 0.50) 46%,
+        rgba(255, 255, 255, 0.08) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.38);
+    border-radius: 16px;
+    padding: 8px 13px;
+    box-shadow:
+        0 10px 24px rgba(0, 0, 0, 0.42),
+        inset 0 1px 0 rgba(255, 255, 255, 0.48);
+}
+
+tooltip label {
+    color: @on_surface;
 }
 
 .modules-left,
-.modules-right {
-    background-color: alpha(@surface_container, 0.34);
-    background-image: linear-gradient(to bottom,
+.modules-right,
+.modules-center {
+    color: @on_surface;
+    background-color: alpha(@surface_container, 0.30);
+    background-image: linear-gradient(
+        155deg,
         rgba(255, 255, 255, 0.20) 0%,
-        alpha(@surface_container, 0.30) 38%,
-        alpha(@surface_container_lowest, 0.46) 100%);
-    border: 1px solid alpha(@on_surface, 0.26);
-    border-radius: __RADIUS__px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 0 -1px 0 alpha(@scrim, 0.32), 0 4px 14px alpha(@scrim, 0.28);
+        alpha(@primary, 0.10) 26%,
+        alpha(@surface_container, 0.22) 52%,
+        rgba(255, 255, 255, 0.07) 78%,
+        alpha(@secondary, 0.08) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.36);
+    border-radius: 999px;
+    padding: 3px 10px;
+    box-shadow:
+        0 5px 16px rgba(0, 0, 0, 0.34),
+        inset 0 1px 0 rgba(255, 255, 255, 0.52),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.26);
 }
 
+/* Mitte: stärkere Lichtbrechung, ein Hauch Primärfarbe im Glas */
 .modules-center {
-    background-color: alpha(@surface_container, 0.32);
-    background-image: linear-gradient(to bottom,
-        alpha(mix(@primary, @on_surface, 0.30), 0.34) 0%,
-        alpha(@surface_container, 0.28) 46%,
-        alpha(@surface_container_lowest, 0.50) 100%);
-    border: 1px solid alpha(mix(@on_surface, @primary, 0.22), 0.42);
-    border-radius: __RADIUS__px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), inset 0 -1px 0 alpha(@scrim, 0.36), 0 4px 16px alpha(@scrim, 0.30);
+    background-color: alpha(@surface_container, 0.34);
+    background-image: linear-gradient(
+        155deg,
+        rgba(255, 255, 255, 0.28) 0%,
+        alpha(@primary, 0.16) 28%,
+        alpha(@surface_container, 0.24) 56%,
+        alpha(@secondary, 0.12) 80%,
+        rgba(255, 255, 255, 0.10) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.46);
+    padding: 4px 14px;
+    box-shadow:
+        0 6px 18px rgba(0, 0, 0, 0.36),
+        0 0 14px alpha(@primary, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.62),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+}
+
+#workspaces {
+    background: transparent;
+    padding: 0;
 }
 
 #workspaces button {
+    background-color: transparent;
     background-image: none;
     border: 1px solid transparent;
+    border-radius: 999px;
+    color: alpha(@on_surface, 0.68);
+    padding: 2px 8px;
+    margin: 0 1px;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
+    box-shadow: none;
 }
 
 #workspaces button:hover {
-    background-color: alpha(@on_surface, 0.10);
-    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.06));
-    border: 1px solid alpha(@on_surface, 0.26);
+    color: @on_surface;
+    background-color: rgba(255, 255, 255, 0.10);
+    background-image: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.20),
+        rgba(255, 255, 255, 0.05)
+    );
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30);
 }
 
 #workspaces button.active {
-    background-image: linear-gradient(to bottom, shade(@primary, 1.18) 0%, @primary 48%, shade(@primary, 0.88) 100%);
-    border: 1px solid alpha(@on_primary, 0.30);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 alpha(@scrim, 0.28), 0 2px 6px alpha(@scrim, 0.35);
+    color: @on_primary;
+    background-color: alpha(@primary, 0.82);
+    background-image: linear-gradient(
+        180deg,
+        alpha(shade(@primary, 1.12), 0.96) 0%,
+        @primary 55%,
+        shade(@primary, 0.82) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.48);
+    padding: 2px 11px;
+    box-shadow:
+        0 2px 8px alpha(@primary, 0.36),
+        inset 0 1px 0 rgba(255, 255, 255, 0.56),
+        inset 0 -1px 0 alpha(@on_primary, 0.30);
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
 }
 
-#clock,
-#image,
+#workspaces button.active:hover {
+    background-image: linear-gradient(
+        180deg,
+        alpha(shade(@primary, 1.08), 0.98) 0%,
+        shade(@primary, 0.96) 55%,
+        shade(@primary, 0.80) 100%
+    );
+}
+
+#workspaces button.urgent {
+    color: @error;
+    background-color: alpha(@error, 0.18);
+    background-image: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.18),
+        alpha(@error, 0.20)
+    );
+    border-color: alpha(@error, 0.55);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+#clock {
+    color: @on_surface;
+    font-weight: 700;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+#image {
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.30);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
 #mpris,
 #cpu,
 #memory,
@@ -58,6 +155,22 @@ tooltip {
 #custom-power-profile,
 #custom-mako,
 #pulseaudio,
-#tray {
-    text-shadow: 0 1px 2px alpha(@scrim, 0.35);
+#tray,
+#custom-sep,
+#custom-gpu {
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
+}
+
+#network:hover,
+#bluetooth:hover,
+#pulseaudio:hover,
+#battery:hover,
+#custom-power:hover,
+#custom-power-profile:hover,
+#custom-mako:hover,
+#mpris:hover,
+#clock:hover {
+    background-color: rgba(255, 255, 255, 0.11);
+    border-radius: 999px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }

@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  rice-game – Gaming-Modus (Leistung + Nicht-stören) mit einem Schalter
+#
+#    rice-game on       einschalten: Energieprofil -> performance,
+#                       Benachrichtigungen stumm (do-not-disturb) und die
+#                       Energie-Automatik pausieren, damit das Profil hält.
+#    rice-game off      ausschalten: vorheriges Profil/DND wiederherstellen
+#                       und die Energie-Automatik (falls vorher aktiv) neu
+#                       starten.
+#    rice-game toggle   umschalten
+#    rice-game status   Zustand als Text
+#    rice-game bar      JSON für das Waybar-Modul custom/game
+#
+#  Zustand: ~/.local/state/burner-rice/game.json
+#    { on, prev_profile, prev_dnd, auto_was_active }
+#
+#  RICE_GAME_DRY_RUN=1  nichts am System ändern (nur Zustand + Log)
+# ===========================================================================
+set -uo pipefail
+
+RICE_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/burner-rice"
+STATE_FILE="$STATE_DIR/game.json"
+PROFILE="$RICE_DIR/scripts/rice-power-profile"
+AUTO="$RICE_DIR/scripts/rice-power-auto"
+UNIT="burner-power-auto.service"
+DRY="${RICE_GAME_DRY_RUN:-}"
+
+mkdir -p "$STATE_DIR"
+
+log() { printf '%s\n' "$*" >&2; }
+
+load_state() {
+	jq -r 'if type == "object" then . else {} end' "$STATE_FILE" 2>/dev/null || echo '{}'
+}
+state_on()   { jq -r '.on // false'  <<<"$1"; }
+
+current_profile() {
+	local p
+	p=$(tr -d '[:space:]' <"$STATE_DIR/power-profile" 2>/dev/null)
+	case "$p" in
+		performance|balanced|power-saver) echo "$p" ;;
+		*) echo "balanced" ;;
+	esac
+}
+
+dnd_on()  { makoctl mode 2>/dev/null | grep -q 'do-not-disturb'; }
+auto_on() { systemctl --user is-active --quiet "$UNIT" 2>/dev/null; }
+
+stop_auto() {
+	if [ -n "$DRY" ]; then log "[dry-run] Energie-Automatik pausieren"; return 0; fi
+	systemctl --user stop "$UNIT" >/dev/null 2>&1
+	pkill -fx ".*/rice-power-auto" 2>/dev/null
+}
+
+start_auto() {
+	if [ -n "$DRY" ]; then log "[dry-run] Energie-Automatik starten"; return 0; fi
+	systemd-run --user --unit=burner-power-auto --collect --quiet \
+		--property=Restart=always --property=RestartSec=3 "$AUTO" \
+		|| nohup "$AUTO" >"$STATE_DIR/power-auto.log" 2>&1 &
+}
+
+save_state() {
+	jq -n --argjson on "$1" --arg prev_profile "$2" --argjson prev_dnd "$3" \
+		--argjson auto_was_active "$4" \
+		'{on: $on, prev_profile: $prev_profile, prev_dnd: $prev_dnd, auto_was_active: $auto_was_active}' \
+		>"$STATE_FILE"
+}
+
+game_on() {
+	local prev_profile prev_dnd auto_was_active
+	prev_profile=$(current_profile)
+	prev_dnd=false; dnd_on && prev_dnd=true
+	auto_was_active=false; auto_on && auto_was_active=true
+
+	stop_auto
+	if [ -z "$DRY" ] && [ -x "$PROFILE" ]; then
+		"$PROFILE" set performance >/dev/null 2>&1 || true
+	else
+		log "[dry-run] rice-power-profile set performance"
+	fi
+	if [ -z "$DRY" ]; then
+		makoctl mode -a do-not-disturb >/dev/null 2>&1 || true
+	else
+		log "[dry-run] makoctl mode -a do-not-disturb"
+	fi
+	save_state true "$prev_profile" "$prev_dnd" "$auto_was_active"
+}
+
+game_off() {
+	local prev_profile prev_dnd auto_was_active
+	prev_profile=$(jq -r '.prev_profile // "balanced"' <<<"$(load_state)")
+	prev_dnd=$(jq -r '.prev_dnd // false'   <<<"$(load_state)")
+	auto_was_active=$(jq -r '.auto_was_active // false' <<<"$(load_state)")
+
+	if [ -z "$DRY" ]; then
+		"$PROFILE" set "$prev_profile" >/dev/null 2>&1 || true
+		if [ "$prev_dnd" != true ]; then
+			makoctl mode -r do-not-disturb >/dev/null 2>&1 || true
+		fi
+	else
+		log "[dry-run] rice-power-profile set $prev_profile"
+		[ "$prev_dnd" != true ] && log "[dry-run] makoctl mode -r do-not-disturb"
+	fi
+	if [ "$auto_was_active" = true ]; then
+		start_auto
+	fi
+	save_state false "$prev_profile" "$prev_dnd" "$auto_was_active"
+}
+
+case "${1:-}" in
+on)      game_on ;;
+off)     game_off ;;
+toggle)
+	if [ "$(state_on "$(load_state)")" = true ]; then
+		game_off
+	else
+		game_on
+	fi
+	;;
+status)
+	if [ "$(state_on "$(load_state)")" = true ]; then
+		echo "an (Leistung + Nicht-stören)"
+	else
+		echo "aus"
+	fi
+	;;
+bar)
+	if [ "$(state_on "$(load_state)")" = true ]; then
+		printf '{"text":"","alt":"on","class":"on","tooltip":"Gaming-Modus: an"}\n'
+	else
+		printf '{"text":"","alt":"off","class":"off","tooltip":"Gaming-Modus: aus"}\n'
+	fi
+	;;
+*)
+	cat <<'EOF' >&2
+usage: rice-game on | off | toggle | status | bar
+EOF
+	exit 2
+	;;
+esac

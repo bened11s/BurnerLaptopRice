@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# ===========================================================================
+#  rice-night – Nachtmodus (Blaulichtfilter) ueber hyprsunset
+#
+#    rice-night on                 Nachtmodus einschalten (letzte Temperatur)
+#    rice-night on <temp>          … mit bestimmter Temperatur, z. B. 3800
+#    rice-night off                ausschalten (Farben zuruecksetzen)
+#    rice-night toggle             umschalten
+#    rice-night set <temp>         Temperatur aendern (schaltet ggf. ein)
+#    rice-night status             Zustand als Text
+#    rice-night bar                JSON fuer das Waybar-Modul custom/night
+#    rice-night menu               rofi-Menue mit Voreinstellungen
+#
+#  Zustand liegt in ~/.local/state/burner-rice/night.json. Der eigentliche
+#  Filter laeuft als hyprsunset-Prozess im Hintergrund; beim Beenden setzt
+#  Hyprland das Gamma automatisch auf neutral zurueck.
+#
+#  RICE_NIGHT_DRY_RUN=1  nichts an der Anzeige aendern (nur Zustand + Log)
+# ===========================================================================
+set -uo pipefail
+
+STATE="$HOME/.local/state/burner-rice"
+STATE_FILE="$STATE/night.json"
+PID_FILE="${XDG_RUNTIME_DIR:-/tmp}/cinder-night.pid"
+HYPRSUNSET="${HYPRSUNSET:-hyprsunset}"
+DEFAULT_TEMP=4000
+DRY="${RICE_NIGHT_DRY_RUN:-}"
+
+mkdir -p "$STATE"
+
+log() { printf '%s\n' "$*" >&2; }
+
+load_state() {
+	if [ -f "$STATE_FILE" ]; then
+		jq -r 'if type == "object" then . else {} end' "$STATE_FILE" 2>/dev/null || echo '{}'
+	else
+		echo '{}'
+	fi
+}
+
+state_on() { jq -r '.on // false' <<<"$1"; }
+state_temp() { jq -r '.temp // 4000' <<<"$1"; }
+
+save_state() {
+	local on="$1" temp="$2"
+	jq -n --argjson on "$on" --argjson temp "$temp" '{on: $on, temp: $temp}' > "$STATE_FILE"
+}
+
+running_pid() { pgrep -x "$HYPRSUNSET" 2>/dev/null | head -n1 || true; }
+
+stop_filter() {
+	# Alle laufenden hyprsunset-Instanzen beenden (Gamma wird dadurch neutral).
+	if [ -n "$DRY" ]; then
+		log "[dry-run] hyprsunset beenden"
+		return
+	fi
+	pkill -x "$HYPRSUNSET" 2>/dev/null || true
+	rm -f "$PID_FILE"
+}
+
+start_filter() {
+	local temp="$1"
+	if [ -n "$DRY" ]; then
+		log "[dry-run] hyprsunset -t $temp starten"
+		return
+	fi
+	if ! command -v "$HYPRSUNSET" >/dev/null 2>&1; then
+		log "rice-night: $HYPRSUNSET nicht gefunden (Paket hyprsunset installieren)" >&2
+		return 1
+	fi
+	stop_filter
+	nohup "$HYPRSUNSET" -t "$temp" >/dev/null 2>&1 &
+	echo "$!" > "$PID_FILE"
+}
+
+apply_on() {
+	local temp="$1"
+	start_filter "$temp" || return 1
+	save_state true "$temp"
+}
+
+apply_off() {
+	stop_filter
+	save_state false "$(state_temp "$(load_state)")"
+}
+
+case "${1:-}" in
+on)
+	temp="${2:-$(state_temp "$(load_state)")}"
+	apply_on "$temp"
+	;;
+off)
+	apply_off
+	;;
+toggle)
+	if [ "$(state_on "$(load_state)")" = true ]; then
+		apply_off
+	else
+		apply_on "$(state_temp "$(load_state)")"
+	fi
+	;;
+set)
+	temp="${2:-$DEFAULT_TEMP}"
+	case "$temp" in
+	*[!0-9]*) log "rice-night: Temperatur als Zahl in Kelvin, z. B. 4000" >&2; exit 2 ;;
+	esac
+	if [ "$temp" -lt 1000 ] || [ "$temp" -gt 10000 ]; then
+		log "rice-night: Temperatur 1000–10000 K erwartet" >&2
+		exit 2
+	fi
+	apply_on "$temp"
+	;;
+status)
+	on=$(state_on "$(load_state)")
+	temp=$(state_temp "$(load_state)")
+	if [ "$on" = true ]; then
+		if [ -n "$(running_pid)" ] || [ -n "$DRY" ]; then
+			echo "an ${temp}K"
+		else
+			echo "an ${temp}K (Prozess läuft nicht)"
+		fi
+	else
+		echo "aus"
+	fi
+	;;
+bar)
+	on=$(state_on "$(load_state)")
+	temp=$(state_temp "$(load_state)")
+	if [ "$on" = true ]; then
+		printf '{"text":"󰛃","alt":"on","class":"on","tooltip":"Nachtmodus an · %s K"}\n' "$temp"
+	else
+		printf '{"text":"󰖔","alt":"off","class":"off","tooltip":"Nachtmodus aus"}\n'
+	fi
+	;;
+menu)
+	on=$(state_on "$(load_state)")
+	cur=$(state_temp "$(load_state)")
+	# Voreinstellungen in Kelvin; "Aus" ist das erste Element.
+	presets="3500 4000 4500 5000"
+	choices="Aus"
+	for t in $presets; do
+		mark=""
+		if [ "$on" = true ] && [ "$cur" = "$t" ]; then mark=" (aktiv)"; fi
+		choices="$choices
+${t} K${mark}"
+	done
+	pick=$(printf '%s\n' "$choices" | rofi -dmenu -i -p "Nachtmodus" \
+		-config "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../config/rofi/menu.rasi") || exit 0
+	case "$pick" in
+	Aus) apply_off ;;
+	*K*) apply_on "${pick%% *}" ;;
+	esac
+	;;
+*)
+	cat <<'EOF' >&2
+usage: rice-night on [temp] | off | toggle | set <temp> | status | bar | menu
+EOF
+	exit 2
+	;;
+esac

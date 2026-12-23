@@ -10,6 +10,7 @@ appearance.json. Alle Schalter rufen die vorhandenen CLI-Skripte auf
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -35,6 +36,7 @@ APPEARANCE_DEFAULT = {
     "size": 96,
     "weight": 500,
     "font": "Noto Sans, JetBrainsMono Nerd Font Propo",
+    "style": "standard",
     "glass": False,
 }
 BAR_DEFAULT = {
@@ -44,11 +46,18 @@ BAR_DEFAULT = {
     "notify": True,
     "power": True,
     "clock12": False,
+    "layout": "pillen",
+    "notch": True,
+    "island_workspaces": True,
+    "island_clock": True,
+    "island_seconds": False,
+    "workspace_count": 5,
 }
 
 FALLBACK = {
     "background": "#0e1513",
     "surface": "#0e1513",
+    "surface_container_lowest": "#08100e",
     "surface_container_low": "#151d1b",
     "surface_container": "#1a2220",
     "surface_container_high": "#252d2b",
@@ -61,9 +70,34 @@ FALLBACK = {
     "primary_container": "#005144",
     "on_primary_container": "#b8f5e8",
     "secondary": "#84d6c2",
+    "scrim": "#000000",
     "error": "#ffb4ab",
+    "on_error": "#690005",
     "tertiary": "#f0d080",
 }
+SURFACE_STYLES = [
+    ("standard", "Klar", "Mattes Material-You mit klaren Kanten und weichem Licht von oben"),
+    ("glass", "Liquid Glass", "Gerauchtes Glas mit feiner Lichtkante und kühler Transluzenz"),
+    ("aurora", "Aurora", "Weiche, mehrstufige Farbwäsche aus der Wallpaper-Palette"),
+    ("neon", "Neon", "Tiefes Obsidian-Schwarz mit präziser Leuchtkante"),
+    ("flat", "Flach", "Deckend, streng monochrom, ohne Schatten und Verläufe"),
+]
+SURFACE_LABELS = {key: label for key, label, _desc in SURFACE_STYLES}
+LAYOUTS = [
+    ("pillen", "Pillen", "Drei schwebende Karten: System, Mitte, Medien & Status"),
+    ("insel", "Dynamic Island", "Schwarze Kapsel in der Mitte, seitliche Pillen schweben"),
+    ("notch", "Notch", "Angedockte dunkle Kerbe oben mittig wie ein Display-Rahmen"),
+    ("leiste", "Leiste", "Durchgehendes klassisches Panel über die volle Breite"),
+    ("minimal", "Minimal", "Nur eine kleine dunkle Kapsel mit Workspaces und Uhr"),
+]
+LAYOUT_LABELS = {key: label for key, label, _desc in LAYOUTS}
+
+
+def surface_style(appearance: dict) -> str:
+    style = appearance.get("style")
+    if style in SURFACE_LABELS:
+        return style
+    return "glass" if appearance.get("glass", False) else "standard"
 
 THEME_MODES = [
     ("auto", "Auto"),
@@ -112,6 +146,17 @@ def out(cmd: str) -> str:
     return run(cmd, wait=True).stdout.strip()
 
 
+def run_threaded(cmd: str, callback):
+    """Führt einen Befehl in einem Hintergrund-Thread aus und meldet das Ergebnis im UI-Thread."""
+    def worker():
+        res = subprocess.run(
+            ["/bin/sh", "-c", cmd], capture_output=True, text=True, check=False
+        )
+        GLib.idle_add(callback, res)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
 def shq(text: str) -> str:
     """Shell-taugliches Quoting (einfache Anführungszeichen)."""
     return "'" + str(text).replace("'", "'\\''") + "'"
@@ -150,77 +195,182 @@ def colors() -> dict:
 def build_css(palette: dict, radius: int) -> str:
     c = palette
     return f"""
-.app-bg,
+/* Cinder – ruhige, deckende Oberfläche aus der aktuellen Matugen-Palette */
 window,
-.background {{
+.background,
+.app-bg {{
     background-color: {c['background']};
     color: {c['on_surface']};
 }}
-.preview {{
-    border-radius: {radius}px;
-    border: 1px solid {c['outline_variant']};
+window {{
+    border-radius: 0;
 }}
-headerbar {{
+headerbar,
+headerbar.app-header {{
     background-color: {c['background']};
+    background-image: none;
     box-shadow: none;
     border: none;
+    border-bottom: 1px solid alpha({c['outline_variant']}, 0.55);
+    min-height: 52px;
+    padding: 0 8px;
+}}
+.app-header-icon {{
+    min-width: 32px;
+    min-height: 32px;
+    border-radius: 10px;
+    background-color: alpha({c['primary']}, 0.16);
+    border: 1px solid alpha({c['primary']}, 0.42);
+    color: {c['primary']};
+}}
+headerbar windowcontrols button {{
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}}
+headerbar windowcontrols button:hover {{
+    background-color: alpha({c['on_surface']}, 0.10);
+}}
+headerbar windowcontrols button:active {{
+    background-color: alpha({c['on_surface']}, 0.16);
+}}
+.app-header-title {{
+    font-weight: 700;
+    font-size: 1.02em;
+    color: {c['on_surface']};
+}}
+.app-header-sub {{
+    font-size: 0.78em;
+    color: {c['on_surface_variant']};
 }}
 .sidebar {{
-    background-color: {c['surface_container_low']};
-    padding: 18px 14px;
+    background-color: {c['surface_container_lowest']};
+    border-right: 1px solid alpha({c['outline_variant']}, 0.50);
+    padding: 14px 12px 12px 12px;
+}}
+searchbar,
+searchentry,
+.sidebar searchentry {{
+    background-color: {c['surface_container']};
+    color: {c['on_surface']};
+    border: 1px solid alpha({c['outline_variant']}, 0.75);
+    border-radius: 999px;
+    box-shadow: none;
+    min-height: 34px;
+    padding: 2px 10px;
+}}
+searchentry:focus,
+entry:focus {{
+    border-color: {c['primary']};
+    box-shadow: 0 0 0 1px alpha({c['primary']}, 0.35);
 }}
 .nav {{
     background: transparent;
 }}
 .nav row {{
-    border-radius: 14px;
-    padding: 10px 12px;
-    margin-bottom: 4px;
-}}
-.nav row:selected {{
-    background-color: {c['primary_container']};
-    color: {c['on_surface']};
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 13px;
+    padding: 8px 10px;
+    margin-bottom: 2px;
 }}
 .nav row:hover {{
-    background-color: alpha({c['on_surface']}, 0.06);
+    background-color: alpha({c['on_surface']}, 0.055);
+}}
+.nav row:selected {{
+    background-color: alpha({c['primary']}, 0.15);
+    border-color: alpha({c['primary']}, 0.40);
+    color: {c['on_surface']};
+}}
+.nav row.nav-section,
+.nav row.nav-section:hover {{
+    background-color: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 14px 8px 4px 8px;
+    margin: 0;
+    min-height: 0;
+}}
+.nav-section-label {{
+    font-size: 0.72em;
+    font-weight: 700;
+    color: {c['outline']};
+}}
+.nav-icon {{
+    min-width: 34px;
+    min-height: 34px;
+    border-radius: 11px;
+    background-color: {c['surface_container']};
+    border: 1px solid alpha({c['outline_variant']}, 0.70);
+    color: {c['on_surface_variant']};
+}}
+.nav row:selected .nav-icon {{
+    background-color: alpha({c['primary']}, 0.22);
+    border-color: alpha({c['primary']}, 0.45);
+    color: {c['primary']};
 }}
 .nav .title {{
     font-weight: 600;
+    font-size: 0.95em;
+    color: {c['on_surface']};
 }}
 .nav .subtitle,
 .row-sub {{
     color: {c['on_surface_variant']};
-    font-size: 0.86em;
+    font-size: 0.84em;
+}}
+.nav .subtitle {{
+    font-size: 0.78em;
 }}
 .card {{
     background-color: {c['surface_container_low']};
-    border: 1px solid {c['outline_variant']};
+    border: 1px solid alpha({c['outline_variant']}, 0.75);
     border-radius: {radius}px;
+    box-shadow: inset 0 1px 0 alpha({c['on_surface']}, 0.035);
 }}
 .card-row {{
     padding: 14px 18px;
 }}
 .row-title {{
     font-weight: 600;
+    color: {c['on_surface']};
 }}
 .page-title {{
-    font-size: 1.85em;
-    font-weight: 700;
+    font-size: 1.75em;
+    font-weight: 800;
+    margin: 2px 0 2px 0;
 }}
 .group-title {{
-    font-weight: 600;
+    font-size: 0.86em;
+    font-weight: 700;
     color: {c['on_surface_variant']};
-    margin: 6px 0 2px 2px;
+    margin: 8px 0 0 4px;
+}}
+entry {{
+    background-color: {c['surface_container_high']};
+    background-image: none;
+    color: {c['on_surface']};
+    border: 1px solid alpha({c['outline_variant']}, 0.80);
+    border-radius: 10px;
+    box-shadow: none;
+    padding: 6px 10px;
 }}
 button.pill {{
     background-color: {c['surface_container_high']};
-    border: 1px solid {c['outline_variant']};
+    background-image: none;
+    border: 1px solid alpha({c['outline_variant']}, 0.85);
     border-radius: 999px;
     padding: 6px 16px;
     color: {c['on_surface']};
+    font-weight: 600;
+    box-shadow: none;
 }}
 button.pill:hover {{
     background-color: alpha({c['primary']}, 0.16);
+    border-color: alpha({c['primary']}, 0.48);
+}}
+button.pill:disabled {{
+    opacity: 0.45;
 }}
 button.pill.accent {{
     background-color: {c['primary']};
@@ -229,11 +379,15 @@ button.pill.accent {{
     border: 1px solid {c['primary']};
 }}
 button.pill.accent:hover {{
-    background-color: alpha({c['primary']}, 0.85);
+    background-color: alpha({c['primary']}, 0.86);
     background-image: none;
 }}
 button.pill.danger {{
     color: {c['error']};
+    border-color: alpha({c['error']}, 0.42);
+}}
+button.pill.danger:hover {{
+    background-color: alpha({c['error']}, 0.14);
 }}
 button.pill.active {{
     background-color: {c['primary_container']};
@@ -246,6 +400,21 @@ button.pill.active:hover {{
 button.chip {{
     padding: 4px 12px;
     font-size: 0.9em;
+}}
+.preview {{
+    border-radius: {radius}px;
+    border: 1px solid alpha({c['outline_variant']}, 0.85);
+    background-color: {c['surface_container_lowest']};
+    box-shadow: inset 0 1px 0 alpha({c['on_surface']}, 0.05);
+}}
+.preview-caption {{
+    background-color: alpha({c['surface_container_lowest']}, 0.82);
+    color: {c['on_surface']};
+    border: 1px solid alpha({c['on_surface']}, 0.14);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-weight: 600;
+    font-size: 0.84em;
 }}
 .theme-panel {{
     padding: 16px 18px;
@@ -268,6 +437,7 @@ button.palette-card {{
     border-radius: 14px;
     padding: 0;
     color: {c['on_surface']};
+    box-shadow: none;
 }}
 button.palette-card:hover {{
     border-color: {c['primary']};
@@ -298,14 +468,8 @@ button.palette-card.active {{
     margin-top: 6px;
     margin-bottom: 2px;
 }}
-searchbar, searchentry {{
-    border-radius: 999px;
-}}
-entry {{
-    border-radius: 10px;
-}}
 separator {{
-    background-color: alpha({c['outline_variant']}, 0.7);
+    background-color: alpha({c['outline_variant']}, 0.55);
 }}
 scale trough {{
     background-color: {c['surface_container_high']};
@@ -324,13 +488,50 @@ scale slider {{
 }}
 switch {{
     background-color: {c['surface_container_high']};
+    border-radius: 999px;
 }}
 switch:checked {{
     background-color: {c['primary']};
 }}
+switch slider {{
+    background-color: {c['on_surface_variant']};
+    border-radius: 999px;
+}}
+switch:checked slider {{
+    background-color: {c['on_primary']};
+}}
+dropdown > button {{
+    background-color: {c['surface_container_high']};
+    background-image: none;
+    border: 1px solid alpha({c['outline_variant']}, 0.80);
+    border-radius: 10px;
+    color: {c['on_surface']};
+    box-shadow: none;
+}}
+popover > contents {{
+    background-color: {c['surface_container']};
+    color: {c['on_surface']};
+    border: 1px solid alpha({c['outline_variant']}, 0.85);
+    border-radius: 14px;
+    box-shadow: 0 8px 24px alpha({c['scrim']}, 0.40);
+}}
+tooltip {{
+    background-color: {c['surface_container_high']};
+    color: {c['on_surface']};
+    border-radius: 8px;
+}}
+scrollbar slider {{
+    background-color: alpha({c['on_surface']}, 0.22);
+    border-radius: 999px;
+    min-width: 6px;
+    min-height: 6px;
+}}
+scrollbar slider:hover {{
+    background-color: alpha({c['on_surface']}, 0.36);
+}}
 .mon-canvas {{
-    background-color: {c['surface_container_tint'] if False else c['surface_container_lowest']};
-    border: 1px solid {c['outline_variant']};
+    background-color: {c['surface_container_lowest']};
+    border: 1px solid alpha({c['outline_variant']}, 0.75);
     border-radius: {radius}px;
     padding: 8px;
 }}
@@ -354,59 +555,674 @@ switch:checked {{
     color: {c['on_surface_variant']};
     font-size: 0.85em;
 }}
+button.surface-card {{
+    background-color: transparent;
+    background-image: none;
+    border: 1px solid transparent;
+    border-radius: 16px;
+    padding: 8px;
+    color: {c['on_surface']};
+    box-shadow: none;
+}}
+button.surface-card:hover {{
+    background-color: alpha({c['on_surface']}, 0.06);
+    background-image: none;
+    border-color: alpha({c['outline_variant']}, 0.9);
+}}
+button.surface-card.active {{
+    background-color: alpha({c['primary']}, 0.10);
+    background-image: none;
+    border-color: {c['primary']};
+    box-shadow: 0 0 0 1px alpha({c['primary']}, 0.40);
+}}
+button.surface-card.active:hover {{
+    background-color: alpha({c['primary']}, 0.16);
+}}
+.surface-card-inner {{
+    padding: 2px;
+}}
+.style-thumb {{
+    border-radius: 10px;
+    min-height: 48px;
+    border: 1px solid alpha({c['on_surface']}, 0.18);
+}}
+.style-thumb.standard {{
+    background-color: {c['surface_container_high']};
+    background-image: linear-gradient(180deg, {c['surface_container_high']} 0%, {c['surface_container']} 100%);
+}}
+.style-thumb.glass {{
+    background-color: alpha({c['primary']}, 0.22);
+    background-image: linear-gradient(135deg, alpha({c['primary']}, 0.58) 0%, alpha({c['surface_container_low']}, 0.30) 48%, rgba(255, 255, 255, 0.55) 100%);
+    border-color: rgba(255, 255, 255, 0.55);
+}}
+.style-thumb.aurora {{
+    background-color: {c['surface_container_low']};
+    background-image: linear-gradient(135deg, alpha({c['primary']}, 0.72) 0%, alpha({c['surface_container']}, 0.45) 46%, alpha({c['tertiary']}, 0.68) 100%);
+    border-color: alpha({c['primary']}, 0.42);
+}}
+.style-thumb.neon {{
+    background-color: {c['surface_container_lowest']};
+    background-image: linear-gradient(180deg, alpha({c['primary']}, 0.26) 0%, {c['surface_container_lowest']} 100%);
+    border-color: {c['primary']};
+    box-shadow: 0 0 10px alpha({c['primary']}, 0.55), inset 0 0 6px alpha({c['primary']}, 0.25);
+}}
+.style-thumb.flat {{
+    background-color: {c['surface_container']};
+    background-image: none;
+    border-color: {c['outline_variant']};
+    border-radius: 6px;
+    box-shadow: none;
+}}
+.surface-card-title {{
+    font-weight: 600;
+}}
+.surface-card-sub {{
+    color: {c['on_surface_variant']};
+    font-size: 0.82em;
+}}
 """
-
 
 
 def glass_css(palette: dict) -> str:
     c = palette
     return f"""
-/* Liquid Glass – transluzente Karten mit Glanzkanten */
+/* Liquid Glass – iOS-inspirierte Glaskarten mit Glanzkanten */
 window,
 .background {{
     background-color: transparent;
 }}
 .app-bg {{
     background-color: alpha({c['background']}, 0.72);
-    background-image: linear-gradient(135deg, alpha({c['surface_container_low']}, 0.62), alpha({c['background']}, 0.48));
+    background-image: linear-gradient(135deg,
+        alpha({c['primary']}, 0.28) 0%,
+        alpha({c['background']}, 0.78) 34%,
+        alpha({c['surface_container_low']}, 0.72) 62%,
+        alpha({c['tertiary']}, 0.24) 100%);
 }}
 headerbar {{
-    background-color: alpha({c['surface_container']}, 0.55);
-    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02));
-    border-bottom: 1px solid alpha({c['on_surface']}, 0.16);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    background-color: alpha({c['surface_container']}, 0.66);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.09) 48%, rgba(255, 255, 255, 0.02) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    border-top: none;
+    border-radius: 0 0 26px 26px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.62), inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 8px 26px rgba(0, 0, 0, 0.28);
 }}
 .sidebar {{
-    background-color: alpha({c['surface_container_low']}, 0.46);
-    border-right: 1px solid alpha({c['on_surface']}, 0.14);
+    background-color: alpha({c['surface_container_low']}, 0.68);
+    background-image: linear-gradient(150deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.04) 40%, alpha({c['secondary']}, 0.14) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.30);
+    border-radius: 26px;
+    margin: 14px 0 14px 14px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.50), inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 12px 32px rgba(0, 0, 0, 0.30);
 }}
-.card, .theme-panel {{
-    background-color: alpha({c['surface_container_low']}, 0.50);
-    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.01));
-    border: 1px solid alpha({c['on_surface']}, 0.22);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 6px 18px alpha({c['on_surface']}, 0.10);
+.nav row {{
+    border-radius: 16px;
+    border: 1px solid transparent;
+    margin-bottom: 4px;
 }}
-button.pill {{
-    background-color: alpha({c['surface_container_high']}, 0.52);
-    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.03));
-    border-color: alpha({c['on_surface']}, 0.24);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
-}}
-button.pill.accent {{
-    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.30), rgba(0, 0, 0, 0.08));
-}}
-button.palette-card, .mon-canvas, .mon-tile {{
-    background-color: alpha({c['surface_container']}, 0.48);
-}}
-entry, .searchentry, searchbar {{
-    background-color: alpha({c['surface_container_high']}, 0.50);
-    border-color: alpha({c['on_surface']}, 0.20);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+.nav row:hover {{
+    background-color: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.20);
 }}
 .nav row:selected {{
-    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.02));
+    background-color: alpha({c['primary_container']}, 0.72);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0.05) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.40);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 14px rgba(0, 0, 0, 0.22);
+}}
+.card, .theme-panel {{
+    background-color: alpha({c['surface_container_low']}, 0.66);
+    background-image: linear-gradient(145deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.06) 34%, rgba(255, 255, 255, 0.01) 58%, alpha({c['primary']}, 0.14) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    border-radius: 22px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.58), inset 0 -1px 0 rgba(0, 0, 0, 0.20), 0 10px 28px rgba(0, 0, 0, 0.26);
+}}
+.card separator {{
+    background-color: rgba(255, 255, 255, 0.12);
+}}
+button.pill {{
+    background-color: alpha({c['surface_container_high']}, 0.62);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.10) 46%, rgba(0, 0, 0, 0.08) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.40);
+    border-radius: 999px;
+    color: {c['on_surface']};
+    padding: 7px 18px;
+    font-weight: 600;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.68), inset 0 -1px 2px rgba(0, 0, 0, 0.20), 0 4px 12px rgba(0, 0, 0, 0.24);
+}}
+button.pill:hover {{
+    background-color: alpha({c['primary']}, 0.34);
+    border-color: rgba(255, 255, 255, 0.58);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 5px 16px alpha({c['primary']}, 0.25);
+}}
+button.pill.accent {{
+    background-color: alpha({c['primary']}, 0.82);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.14) 46%, alpha({c['primary']}, 0.20) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.58);
+    color: {c['on_primary']};
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), inset 0 -1px 2px rgba(0, 0, 0, 0.24), 0 6px 18px alpha({c['primary']}, 0.38);
+}}
+button.pill.active {{
+    background-color: alpha({c['primary_container']}, 0.72);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.40) 0%, rgba(255, 255, 255, 0.07) 100%);
+    border-color: rgba(255, 255, 255, 0.52);
+    color: {c['on_primary_container']};
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.68), 0 4px 14px alpha({c['primary']}, 0.24);
+}}
+button.pill.chip {{
+    padding: 4px 13px;
+    font-weight: 500;
+}}
+button.palette-card {{
+    background-color: alpha({c['surface_container']}, 0.62);
+    background-image: linear-gradient(150deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.02) 55%, alpha({c['primary']}, 0.10));
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 5px 14px rgba(0, 0, 0, 0.20);
+}}
+button.palette-card:hover {{
+    border-color: rgba(255, 255, 255, 0.52);
+    background-color: alpha({c['surface_container_high']}, 0.70);
+}}
+button.palette-card.active {{
+    border-color: rgba(255, 255, 255, 0.62);
+    background-color: alpha({c['primary_container']}, 0.72);
+}}
+entry, .searchentry, searchbar {{
+    background-color: alpha({c['surface_container_high']}, 0.24);
+    background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.10), rgba(255, 255, 255, 0.06));
+    border: 1px solid rgba(255, 255, 255, 0.30);
+    border-radius: 999px;
+    box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}}
+scale trough {{
+    background-color: rgba(255, 255, 255, 0.20);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+}}
+scale slider {{
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.85), alpha({c['primary']}, 0.85));
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}}
+switch {{
+    background-color: rgba(255, 255, 255, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.24);
+}}
+switch:checked {{
+    background-color: alpha({c['primary']}, 0.75);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.04));
+    border-color: rgba(255, 255, 255, 0.45);
+}}
+.mon-canvas {{
+    background-color: alpha({c['surface_container']}, 0.60);
+    background-image: linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02) 50%, alpha({c['primary']}, 0.08));
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 20px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 8px 22px rgba(0, 0, 0, 0.24);
+}}
+.mon-tile {{
+    background-color: rgba(255, 255, 255, 0.16);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.03));
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 16px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 4px 12px rgba(0, 0, 0, 0.20);
+}}
+.mon-tile.focused {{
+    background-color: alpha({c['primary_container']}, 0.68);
+    border-color: rgba(255, 255, 255, 0.58);
+}}
+.theme-swatch {{
+    border: 1px solid rgba(255, 255, 255, 0.38);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 5px rgba(0, 0, 0, 0.25);
 }}
 """
+
+# --------------------------------------------------------------------------- #
+# Oberflächen-Stile (weitere Varianten neben dem Basis- und Liquid-Glass-Stil)
+# --------------------------------------------------------------------------- #
+def aurora_css(palette: dict) -> str:
+    c = palette
+    return f"""
+/* Aurora – weiche Farbverläufe aus der Wallpaper-Palette */
+window,
+.background {{
+    background-color: transparent;
+}}
+.app-bg {{
+    background-color: alpha({c['background']}, 0.55);
+    background-image: linear-gradient(135deg,
+        alpha({c['primary']}, 0.24) 0%,
+        alpha({c['background']}, 0.58) 34%,
+        alpha({c['surface_container_low']}, 0.48) 64%,
+        alpha({c['tertiary']}, 0.20) 100%);
+}}
+headerbar {{
+    background-color: alpha({c['surface_container']}, 0.42);
+    background-image: linear-gradient(90deg,
+        alpha({c['primary']}, 0.22) 0%,
+        alpha({c['surface_container']}, 0.32) 48%,
+        alpha({c['secondary']}, 0.18) 100%);
+    border: 1px solid alpha({c['on_surface']}, 0.16);
+    border-top: none;
+    border-radius: 0 0 24px 24px;
+    box-shadow: inset 0 1px 0 alpha({c['on_surface']}, 0.22), 0 6px 22px alpha({c['scrim']}, 0.26);
+}}
+.sidebar {{
+    background-color: alpha({c['surface_container_low']}, 0.38);
+    background-image: linear-gradient(160deg,
+        alpha({c['primary']}, 0.18) 0%,
+        alpha({c['surface_container_low']}, 0.28) 48%,
+        alpha({c['tertiary']}, 0.12) 100%);
+    border: 1px solid alpha({c['on_surface']}, 0.16);
+    border-radius: 24px;
+    margin: 14px 0 14px 14px;
+    box-shadow: inset 0 1px 0 alpha({c['on_surface']}, 0.22), 0 10px 28px alpha({c['scrim']}, 0.28);
+}}
+.nav row {{
+    border-radius: 16px;
+    border: 1px solid transparent;
+}}
+.nav row:hover {{
+    background-color: alpha({c['on_surface']}, 0.08);
+    border-color: alpha({c['primary']}, 0.18);
+}}
+.nav row:selected {{
+    background-color: alpha({c['primary_container']}, 0.46);
+    background-image: linear-gradient(135deg,
+        alpha({c['primary']}, 0.26) 0%,
+        alpha({c['secondary']}, 0.16) 100%);
+    border: 1px solid alpha({c['primary']}, 0.46);
+    box-shadow: inset 0 1px 0 alpha({c['on_surface']}, 0.22), 0 4px 14px alpha({c['primary']}, 0.16);
+}}
+.card, .theme-panel {{
+    background-color: alpha({c['surface_container_low']}, 0.42);
+    background-image: linear-gradient(140deg,
+        alpha({c['primary']}, 0.18) 0%,
+        alpha({c['surface_container_low']}, 0.32) 38%,
+        alpha({c['surface_container']}, 0.26) 68%,
+        alpha({c['tertiary']}, 0.14) 100%);
+    border: 1px solid alpha({c['primary']}, 0.28);
+    border-radius: 22px;
+    box-shadow: inset 0 1px 0 alpha({c['on_surface']}, 0.20), 0 10px 26px alpha({c['scrim']}, 0.24);
+}}
+.card separator {{
+    background-color: alpha({c['on_surface']}, 0.10);
+}}
+button.pill {{
+    background-color: alpha({c['surface_container_high']}, 0.38);
+    background-image: linear-gradient(135deg,
+        alpha({c['primary']}, 0.14) 0%,
+        alpha({c['surface_container_high']}, 0.32) 100%);
+    border: 1px solid alpha({c['primary']}, 0.28);
+    color: {c['on_surface']};
+    box-shadow: inset 0 1px 0 alpha({c['on_surface']}, 0.20), 0 3px 10px alpha({c['scrim']}, 0.18);
+}}
+button.pill:hover {{
+    background-color: alpha({c['primary']}, 0.22);
+    border-color: alpha({c['primary']}, 0.55);
+}}
+button.pill.accent {{
+    background-color: alpha({c['primary']}, 0.78);
+    background-image: linear-gradient(135deg,
+        alpha({c['primary']}, 0.95) 0%,
+        alpha({c['secondary']}, 0.72) 100%);
+    color: {c['on_primary']};
+    border-color: alpha({c['on_surface']}, 0.28);
+}}
+button.pill.active {{
+    background-color: alpha({c['primary_container']}, 0.58);
+    background-image: linear-gradient(135deg,
+        alpha({c['primary']}, 0.30) 0%,
+        alpha({c['tertiary']}, 0.18) 100%);
+    border-color: alpha({c['primary']}, 0.62);
+    color: {c['on_primary_container']};
+}}
+button.palette-card {{
+    background-color: alpha({c['surface_container']}, 0.36);
+    background-image: linear-gradient(140deg,
+        alpha({c['primary']}, 0.14) 0%,
+        alpha({c['surface_container']}, 0.24) 55%,
+        alpha({c['tertiary']}, 0.12) 100%);
+    border: 1px solid alpha({c['primary']}, 0.24);
+    box-shadow: inset 0 1px 0 alpha({c['on_surface']}, 0.18);
+}}
+button.palette-card:hover {{
+    border-color: alpha({c['primary']}, 0.55);
+    background-color: alpha({c['surface_container_high']}, 0.42);
+}}
+button.palette-card.active {{
+    border-color: alpha({c['primary']}, 0.72);
+    background-color: alpha({c['primary_container']}, 0.42);
+}}
+entry, .searchentry, searchbar {{
+    background-color: alpha({c['surface_container_high']}, 0.34);
+    background-image: linear-gradient(180deg, alpha({c['scrim']}, 0.08), alpha({c['on_surface']}, 0.05));
+    border: 1px solid alpha({c['primary']}, 0.24);
+    border-radius: 999px;
+    box-shadow: inset 0 1px 0 alpha({c['on_surface']}, 0.14);
+}}
+switch {{
+    background-color: alpha({c['surface_container_high']}, 0.55);
+    border: 1px solid alpha({c['primary']}, 0.22);
+}}
+switch:checked {{
+    background-color: alpha({c['primary']}, 0.78);
+    border-color: alpha({c['primary']}, 0.60);
+}}
+.mon-canvas {{
+    background-color: alpha({c['surface_container']}, 0.34);
+    background-image: linear-gradient(140deg,
+        alpha({c['primary']}, 0.12) 0%,
+        alpha({c['surface_container']}, 0.22) 55%,
+        alpha({c['tertiary']}, 0.10) 100%);
+    border: 1px solid alpha({c['primary']}, 0.24);
+    border-radius: 20px;
+}}
+.mon-tile {{
+    background-color: alpha({c['surface_container_high']}, 0.42);
+    border: 1px solid alpha({c['primary']}, 0.22);
+    border-radius: 14px;
+}}
+.mon-tile.focused {{
+    background-color: alpha({c['primary_container']}, 0.48);
+    border-color: alpha({c['primary']}, 0.65);
+}}
+"""
+
+
+def neon_css(palette: dict) -> str:
+    c = palette
+    return f"""
+/* Neon – dunkle Flächen mit leuchtenden Akzentkanten */
+window,
+.background {{
+    background-color: {c['background']};
+}}
+.app-bg {{
+    background-color: {c['background']};
+    background-image: linear-gradient(180deg,
+        alpha({c['primary']}, 0.08) 0%,
+        alpha({c['background']}, 0.00) 28%,
+        alpha({c['background']}, 0.00) 72%,
+        alpha({c['secondary']}, 0.06) 100%);
+}}
+headerbar {{
+    background-color: alpha({c['surface_container_lowest']}, 0.94);
+    background-image: linear-gradient(180deg, alpha({c['primary']}, 0.12), alpha({c['surface_container_lowest']}, 0.94));
+    border: 1px solid alpha({c['primary']}, 0.48);
+    border-top: none;
+    box-shadow: 0 0 16px alpha({c['primary']}, 0.22), inset 0 1px 0 alpha({c['primary']}, 0.20);
+}}
+.sidebar {{
+    background-color: alpha({c['surface_container_lowest']}, 0.90);
+    background-image: linear-gradient(180deg, alpha({c['primary']}, 0.08), alpha({c['surface_container_lowest']}, 0.94));
+    border: 1px solid alpha({c['primary']}, 0.42);
+    border-radius: 18px;
+    margin: 14px 0 14px 14px;
+    box-shadow: 0 0 18px alpha({c['primary']}, 0.20), inset 0 0 12px alpha({c['primary']}, 0.08);
+}}
+.nav row {{
+    border-radius: 10px;
+    border: 1px solid transparent;
+}}
+.nav row:hover {{
+    background-color: alpha({c['primary']}, 0.10);
+    border-color: alpha({c['primary']}, 0.42);
+}}
+.nav row:selected {{
+    background-color: alpha({c['primary_container']}, 0.62);
+    background-image: linear-gradient(180deg, alpha({c['primary']}, 0.28), alpha({c['primary_container']}, 0.42));
+    border: 1px solid alpha({c['primary']}, 0.78);
+    box-shadow: 0 0 12px alpha({c['primary']}, 0.36), inset 0 1px 0 alpha({c['on_surface']}, 0.24);
+}}
+.card, .theme-panel {{
+    background-color: alpha({c['surface_container_low']}, 0.86);
+    background-image: linear-gradient(180deg, alpha({c['primary']}, 0.07), alpha({c['surface_container_low']}, 0.90));
+    border: 1px solid alpha({c['primary']}, 0.48);
+    border-radius: 18px;
+    box-shadow:
+        0 0 14px alpha({c['primary']}, 0.18),
+        inset 0 0 10px alpha({c['primary']}, 0.06),
+        inset 0 1px 0 alpha({c['primary']}, 0.20);
+}}
+.card separator {{
+    background-color: alpha({c['primary']}, 0.22);
+}}
+button.pill {{
+    background-color: alpha({c['surface_container']}, 0.82);
+    background-image: linear-gradient(180deg, alpha({c['primary']}, 0.10), alpha({c['surface_container_high']}, 0.55));
+    border: 1px solid alpha({c['primary']}, 0.44);
+    color: {c['on_surface']};
+    box-shadow: inset 0 1px 0 alpha({c['primary']}, 0.18), 0 0 8px alpha({c['primary']}, 0.12);
+}}
+button.pill:hover {{
+    background-color: alpha({c['primary']}, 0.20);
+    border-color: alpha({c['primary']}, 0.80);
+    box-shadow: 0 0 12px alpha({c['primary']}, 0.38), inset 0 1px 0 alpha({c['on_surface']}, 0.25);
+}}
+button.pill.accent {{
+    background-color: alpha({c['primary']}, 0.86);
+    background-image: linear-gradient(180deg, alpha({c['on_surface']}, 0.22), alpha({c['on_surface']}, 0.02));
+    color: {c['on_primary']};
+    border-color: alpha({c['on_surface']}, 0.45);
+    box-shadow: 0 0 14px alpha({c['primary']}, 0.62), inset 0 1px 0 alpha({c['on_surface']}, 0.40);
+}}
+button.pill.active {{
+    background-color: alpha({c['primary_container']}, 0.64);
+    background-image: linear-gradient(180deg, alpha({c['primary']}, 0.24), alpha({c['primary_container']}, 0.36));
+    border-color: alpha({c['primary']}, 0.82);
+    color: {c['on_primary_container']};
+    box-shadow: 0 0 12px alpha({c['primary']}, 0.34), inset 0 1px 0 alpha({c['on_surface']}, 0.24);
+}}
+button.palette-card {{
+    background-color: alpha({c['surface_container_low']}, 0.80);
+    background-image: linear-gradient(180deg, alpha({c['primary']}, 0.08), alpha({c['surface_container_low']}, 0.90));
+    border: 1px solid alpha({c['primary']}, 0.38);
+    box-shadow: inset 0 1px 0 alpha({c['primary']}, 0.16);
+}}
+button.palette-card:hover {{
+    border-color: alpha({c['primary']}, 0.78);
+    background-color: alpha({c['surface_container_high']}, 0.72);
+}}
+button.palette-card.active {{
+    border-color: alpha({c['primary']}, 0.90);
+    background-color: alpha({c['primary_container']}, 0.50);
+}}
+entry, .searchentry, searchbar {{
+    background-color: alpha({c['surface_container']}, 0.82);
+    background-image: linear-gradient(180deg, alpha({c['scrim']}, 0.16), alpha({c['primary']}, 0.04));
+    border: 1px solid alpha({c['primary']}, 0.36);
+    border-radius: 999px;
+    box-shadow: inset 0 1px 3px alpha({c['scrim']}, 0.30);
+}}
+scale trough {{
+    background-color: alpha({c['surface_container_high']}, 0.80);
+    border: 1px solid alpha({c['primary']}, 0.28);
+}}
+scale slider {{
+    background-color: {c['primary']};
+    border: 1px solid alpha({c['on_surface']}, 0.35);
+    box-shadow: 0 0 8px alpha({c['primary']}, 0.55);
+}}
+switch {{
+    background-color: alpha({c['surface_container_high']}, 0.82);
+    border: 1px solid alpha({c['primary']}, 0.34);
+}}
+switch:checked {{
+    background-color: alpha({c['primary']}, 0.80);
+    border-color: alpha({c['primary']}, 0.90);
+    box-shadow: 0 0 8px alpha({c['primary']}, 0.45);
+}}
+.mon-canvas {{
+    background-color: alpha({c['surface_container_low']}, 0.80);
+    background-image: linear-gradient(180deg, alpha({c['primary']}, 0.07), alpha({c['surface_container_low']}, 0.88));
+    border: 1px solid alpha({c['primary']}, 0.42);
+    border-radius: 18px;
+}}
+.mon-tile {{
+    background-color: alpha({c['surface_container_high']}, 0.74);
+    border: 1px solid alpha({c['primary']}, 0.34);
+    border-radius: 12px;
+}}
+.mon-tile.focused {{
+    background-color: alpha({c['primary_container']}, 0.56);
+    border-color: alpha({c['primary']}, 0.86);
+    box-shadow: 0 0 10px alpha({c['primary']}, 0.34);
+}}
+"""
+
+
+def flat_css(palette: dict) -> str:
+    c = palette
+    return f"""
+/* Flach – deckende, ruhige Flächen ohne Effekte */
+window,
+.background,
+.app-bg {{
+    background-color: {c['surface']};
+    background-image: none;
+    color: {c['on_surface']};
+}}
+.app-bg {{
+    background-color: {c['background']};
+}}
+headerbar {{
+    background-color: {c['surface_container']};
+    background-image: none;
+    border: none;
+    border-bottom: 1px solid {c['outline_variant']};
+    box-shadow: none;
+}}
+.sidebar {{
+    background-color: {c['surface_container_low']};
+    background-image: none;
+    border: none;
+    border-right: 1px solid {c['outline_variant']};
+    border-radius: 0;
+    margin: 0;
+    box-shadow: none;
+}}
+.nav row {{
+    border-radius: 8px;
+    border: 1px solid transparent;
+}}
+.nav row:hover {{
+    background-color: alpha({c['on_surface']}, 0.07);
+}}
+.nav row:selected {{
+    background-color: {c['primary_container']};
+    background-image: none;
+    border-color: {c['primary']};
+    box-shadow: none;
+    color: {c['on_primary_container']};
+}}
+.card, .theme-panel {{
+    background-color: {c['surface_container_low']};
+    background-image: none;
+    border: 1px solid {c['outline_variant']};
+    box-shadow: none;
+}}
+.card separator {{
+    background-color: {c['outline_variant']};
+}}
+button.pill {{
+    background-color: {c['surface_container_high']};
+    background-image: none;
+    border: 1px solid {c['outline_variant']};
+    color: {c['on_surface']};
+    box-shadow: none;
+}}
+button.pill:hover {{
+    background-color: alpha({c['primary']}, 0.16);
+    border-color: {c['primary']};
+}}
+button.pill.accent {{
+    background-color: {c['primary']};
+    background-image: none;
+    color: {c['on_primary']};
+    border-color: {c['primary']};
+}}
+button.pill.active {{
+    background-color: {c['primary_container']};
+    background-image: none;
+    color: {c['on_primary_container']};
+    border-color: {c['primary']};
+}}
+button.palette-card {{
+    background-color: {c['surface_container']};
+    background-image: none;
+    border: 1px solid {c['outline_variant']};
+    box-shadow: none;
+}}
+button.palette-card:hover {{
+    border-color: {c['primary']};
+    background-color: {c['surface_container_high']};
+}}
+button.palette-card.active {{
+    border-color: {c['primary']};
+    background-color: {c['primary_container']};
+    box-shadow: none;
+}}
+entry, .searchentry, searchbar {{
+    background-color: {c['surface_container']};
+    background-image: none;
+    border: 1px solid {c['outline_variant']};
+    box-shadow: none;
+}}
+scale trough {{
+    background-color: {c['surface_container_high']};
+    border: none;
+    box-shadow: none;
+}}
+scale slider {{
+    background-color: {c['primary']};
+    background-image: none;
+    border: none;
+    box-shadow: none;
+}}
+switch {{
+    background-color: {c['surface_container_high']};
+    border: 1px solid {c['outline_variant']};
+    box-shadow: none;
+}}
+switch:checked {{
+    background-color: {c['primary']};
+    border-color: {c['primary']};
+}}
+.mon-canvas {{
+    background-color: {c['surface_container_lowest']};
+    background-image: none;
+    border: 1px solid {c['outline_variant']};
+    box-shadow: none;
+}}
+.mon-tile {{
+    background-color: {c['surface_container_high']};
+    background-image: none;
+    border: 1px solid {c['outline_variant']};
+    box-shadow: none;
+}}
+.mon-tile.focused {{
+    border-color: {c['primary']};
+    background-color: {c['primary_container']};
+}}
+.theme-swatch {{
+    box-shadow: none;
+}}
+"""
+
+
+def surface_css(style: str, palette: dict) -> str:
+    if style == "glass":
+        return glass_css(palette)
+    if style == "aurora":
+        return aurora_css(palette)
+    if style == "neon":
+        return neon_css(palette)
+    if style == "flat":
+        return flat_css(palette)
+    return ""
+
 
 # --------------------------------------------------------------------------- #
 # Bausteine
@@ -493,36 +1309,241 @@ def chip_row(title: str, subtitle: str, options, active: str, on_pick, enabled: 
     return box
 
 
+def surface_style_picker(active: str, on_pick) -> Gtk.Box:
+    """Karten mit Mini-Vorschau für die Oberflächenstile."""
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    box.add_css_class("card-row")
+    box.append(text_label("Oberflächenstil", "row-title"))
+    box.append(text_label(
+        "Bestimmt, wie Leiste und Einstellungen aussehen – vom matten Standard bis zu Glas-, Farbverlauf-, Neon- und Flach-Stil",
+        "row-sub",
+    ))
+    grid = Gtk.Grid(column_spacing=10, row_spacing=10)
+    grid.set_column_homogeneous(True)
+    for index, (value, label, desc) in enumerate(SURFACE_STYLES):
+        button = Gtk.Button()
+        button.add_css_class("surface-card")
+        if value == active:
+            button.add_css_class("active")
+        button.set_hexpand(True)
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        inner.add_css_class("surface-card-inner")
+        thumb = Gtk.Box()
+        thumb.add_css_class("style-thumb")
+        thumb.add_css_class(value)
+        thumb.set_size_request(-1, 48)
+        inner.append(thumb)
+        inner.append(text_label(label, "surface-card-title"))
+        inner.append(text_label(desc, "surface-card-sub"))
+        button.set_child(inner)
+        button.connect("clicked", lambda _b, v=value, l=label: on_pick(v, l))
+        grid.attach(button, index % 3, index // 3, 1, 1)
+    box.append(grid)
+    return box
+
+
+def _rgba(color, alpha: float = 1.0):
+    text = str(color or "#ffffff").lstrip("#")
+    try:
+        if len(text) >= 8:
+            return (int(text[0:2], 16) / 255, int(text[2:4], 16) / 255,
+                    int(text[4:6], 16) / 255, int(text[6:8], 16) / 255 * alpha)
+        if len(text) >= 6:
+            return (int(text[0:2], 16) / 255, int(text[2:4], 16) / 255,
+                    int(text[4:6], 16) / 255, alpha)
+    except ValueError:
+        pass
+    return (1.0, 1.0, 1.0, alpha)
+
+
+def _round_rect(cr, x, y, w, h, r):
+    r = max(0.0, min(float(r), w / 2, h / 2))
+    cr.new_sub_path()
+    if r <= 0:
+        cr.rectangle(x, y, w, h)
+        return
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
+def _bottom_round_rect(cr, x, y, w, h, r):
+    r = max(0.0, min(float(r), w / 2, h))
+    cr.new_sub_path()
+    cr.move_to(x, y)
+    cr.line_to(x + w, y)
+    cr.line_to(x + w, y + h - r)
+    if r > 0:
+        cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.line_to(x + r, y + h)
+    if r > 0:
+        cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.close_path()
+
+
+def _draw_layout_preview(cr, width, height, key, palette):
+    """Kleine schematische Vorschau des Leisten-Layouts für die Auswahlkarten."""
+    fg = palette.get("on_surface", "#dee4e0")
+    bg = palette.get("surface_container_lowest", "#08100e")
+    outline = palette.get("outline_variant", "#33403c")
+    primary = palette.get("primary", "#84d6c2")
+
+    margin = 1.5
+    _round_rect(cr, margin, margin, width - 2 * margin, height - 2 * margin, 10)
+    cr.set_source_rgba(*_rgba(bg, 0.72))
+    cr.fill_preserve()
+    cr.set_source_rgba(*_rgba(outline, 0.75))
+    cr.set_line_width(1)
+    cr.stroke()
+
+    soft = _rgba(fg, 0.28)
+    edge = _rgba(fg, 0.18)
+    dark = _rgba("#050608", 0.98)
+    rim = (1.0, 1.0, 1.0, 0.24)
+    cy = height / 2
+
+    def capsule(x, y, w, h):
+        _round_rect(cr, x, y, w, h, h / 2)
+
+    if key == "pillen":
+        side = max(24.0, width * 0.26)
+        mid = max(28.0, width * 0.34)
+        y = cy - 5
+        for x, w in ((width * 0.08, side), ((width - mid) / 2, mid), (width * 0.92 - side, side)):
+            capsule(x, y, w, 10)
+            cr.set_source_rgba(*soft)
+            cr.fill_preserve()
+            cr.set_source_rgba(*edge)
+            cr.stroke()
+    elif key == "insel":
+        side = max(22.0, width * 0.23)
+        mid = max(42.0, width * 0.40)
+        for x, w in ((width * 0.06, side), (width * 0.94 - side, side)):
+            capsule(x, cy - 4.5, w, 9)
+            cr.set_source_rgba(*soft)
+            cr.fill_preserve()
+            cr.set_source_rgba(*edge)
+            cr.stroke()
+        capsule((width - mid) / 2, cy - 8, mid, 16)
+        cr.set_source_rgba(*dark)
+        cr.fill_preserve()
+        cr.set_source_rgba(*rim)
+        cr.set_line_width(1)
+        cr.stroke()
+    elif key == "notch":
+        w = max(48.0, width * 0.46)
+        _bottom_round_rect(cr, (width - w) / 2, margin, w, min(20.0, height * 0.42), 8)
+        cr.set_source_rgba(*dark)
+        cr.fill_preserve()
+        cr.set_source_rgba(1, 1, 1, 0.12)
+        cr.stroke()
+    elif key == "leiste":
+        _round_rect(cr, margin, margin, width - 2 * margin, 16, 3)
+        cr.set_source_rgba(*_rgba(palette.get("surface_container_high", "#252d2b"), 0.95))
+        cr.fill_preserve()
+        cr.set_source_rgba(*_rgba(outline, 0.85))
+        cr.stroke()
+        for x in (12, 18, 24):
+            cr.arc(x, margin + 8, 1.8, 0, 2 * math.pi)
+            cr.set_source_rgba(*_rgba(primary if x == 12 else fg, 0.65))
+            cr.fill()
+        _round_rect(cr, width / 2 - 12, margin + 6.5, 24, 3, 1.5)
+        cr.set_source_rgba(*_rgba(fg, 0.55))
+        cr.fill()
+        for x in (width - 26, width - 19, width - 12):
+            cr.arc(x, margin + 8, 1.8, 0, 2 * math.pi)
+            cr.set_source_rgba(*_rgba(fg, 0.55))
+            cr.fill()
+    else:  # minimal
+        w = max(44.0, width * 0.40)
+        capsule((width - w) / 2, cy - 8, w, 16)
+        cr.set_source_rgba(*dark)
+        cr.fill_preserve()
+        cr.set_source_rgba(*rim)
+        cr.set_line_width(1)
+        cr.stroke()
+
+
+def layout_picker(active: str, on_pick, palette: dict | None = None) -> Gtk.Box:
+    """Auswahlkarten mit gezeichneter Mini-Vorschau für die Leisten-Layouts."""
+    palette = palette or colors()
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    box.add_css_class("card-row")
+    box.append(text_label("Leisten-Layout", "row-title"))
+    box.append(text_label(
+        "Bestimmt die Form der Leiste: schwebende Pillen, Dynamic Island, angedockte Notch, "
+        "durchgehende Leiste oder nur eine kleine Kapsel",
+        "row-sub",
+    ))
+    grid = Gtk.Grid(column_spacing=10, row_spacing=10)
+    grid.set_column_homogeneous(True)
+    for index, (value, label, desc) in enumerate(LAYOUTS):
+        button = Gtk.Button()
+        button.add_css_class("surface-card")
+        if value == active:
+            button.add_css_class("active")
+        button.set_hexpand(True)
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        inner.add_css_class("surface-card-inner")
+        preview = Gtk.DrawingArea()
+        preview.set_content_width(180)
+        preview.set_content_height(54)
+        preview.set_hexpand(True)
+        preview.set_size_request(-1, 54)
+        preview.set_draw_func(
+            lambda _area, cr, w, h, k=value: _draw_layout_preview(cr, w, h, k, palette)
+        )
+        inner.append(preview)
+        inner.append(text_label(label, "surface-card-title"))
+        inner.append(text_label(desc, "surface-card-sub"))
+        button.set_child(inner)
+        button.connect("clicked", lambda _b, v=value, l=label: on_pick(v, l))
+        grid.attach(button, index % 3, index // 3, 1, 1)
+    box.append(grid)
+    return box
+
+
 # --------------------------------------------------------------------------- #
 # Fenster
 # --------------------------------------------------------------------------- #
 PAGES = [
-    ("aussehen", "Aussehen", "Wallpaper, Theme, Farben, Konto", "preferences-desktop-wallpaper-symbolic"),
-    ("island", "Dynamic Island", "Notch und Bestandteile", "preferences-desktop-notification-symbolic"),
+    ("aussehen", "Aussehen", "Wallpaper, Theme, Farben, Konto", "preferences-desktop-wallpaper"),
+    ("island", "Leisten-Layout", "Pillen, Dynamic Island, Notch, Leiste, Minimal", "preferences-desktop-notification-symbolic"),
     ("darstellung", "Darstellung", "Rundung, Deckkraft, Schrift", "applications-graphics-symbolic"),
-    ("leiste", "Leiste", "Module und Uhrzeit", "video-display-symbolic"),
+    ("leiste", "Leiste", "Module und Uhrzeit", "monitor-symbolic"),
     ("quick", "Quick Settings", "Schnellzugriffe", "emblem-system-symbolic"),
     ("benachrichtigungen", "Benachrichtigungen", "Stumm, Verlauf", "notifications-symbolic"),
     ("audio", "Audio", "Ausgabe, Mikrofon, App-Lautstärke", "audio-volume-high-symbolic"),
     ("netzwerk", "Netzwerk", "WLAN, Verbindungen", "network-wireless-symbolic"),
-    ("bluetooth", "Bluetooth", "Geräte, Kopplung", "bluetooth-symbolic"),
+    ("bluetooth", "Bluetooth", "Geräte, Kopplung", "network-bluetooth-symbolic"),
     ("battery", "Akku", "Kapazität, Profil, Gesundheit", "battery-good-symbolic"),
-    ("power", "Energie", "Abschaltzeiten, Sparmodus, Zuklappen", "battery-saver-symbolic"),
+    ("power", "Energie", "Abschaltzeiten, Sparmodus, Zuklappen", "battery-low-symbolic"),
     ("windows", "Fenster", "Gaps, Rahmen, Rundung, Blur", "window-new-symbolic"),
     ("workspace", "Workspaces", "Anzahl, Verhalten, Animationen, Regeln", "view-grid-symbolic"),
     ("mouse", "Maus & Touchpad", "Geschwindigkeit, Scroll, Gesten", "input-mouse-symbolic"),
     ("keyboard", "Tastatur", "Layout, Tastenkürzel", "input-keyboard-symbolic"),
     ("autostart", "Autostart", "Programme beim Start", "system-run-symbolic"),
     ("lock", "Sperre & Standby", "Sperrbildschirm, Ruhezeiten", "system-lock-screen-symbolic"),
-    ("monitore", "Monitore", "Profile, Auflösung, Anordnung", "video-display-symbolic"),
+    ("monitore", "Monitore", "Profile, Auflösung, Anordnung", "computer-symbolic"),
     ("backup", "Backup & Restore", "Sichern, wiederherstellen, Export", "document-save-symbolic"),
-    ("sysinfo", "Systeminfo", "CPU, GPU, RAM, Sensoren", "utilities-system-monitor-symbolic"),
+    ("sysinfo", "Systeminfo", "CPU, GPU, RAM, Sensoren", "utilities-system-monitor"),
     ("language", "Sprache", "Sprache und Tastaturlayout", "preferences-desktop-locale-symbolic"),
-    ("plugins", "Plugins", "Funktionen aktivieren/deaktivieren", "application-x-addon-symbolic"),
+    ("plugins", "Plugins", "Funktionen aktivieren/deaktivieren", "system-software-install"),
     ("about", "Über", "Version, Updates, Links", "help-about-symbolic"),
-    ("system", "System", "Idle, Aufnahme, Dateien", "emblem-system-symbolic"),
+    ("system", "System", "Idle, Aufnahme, Dateien", "applications-system-symbolic"),
     ("sitzung", "Sitzung", "Sperren, Abmelden, Rice", "system-shutdown-symbolic"),
 ]
+
+
+SIDEBAR_GROUPS = [
+    ("Anpassung", ["aussehen", "island", "darstellung", "leiste", "quick"]),
+    ("Alltag", ["benachrichtigungen", "audio", "netzwerk", "bluetooth", "battery", "power", "monitore"]),
+    ("System", ["windows", "workspace", "mouse", "keyboard", "autostart", "lock", "backup",
+                "sysinfo", "language", "plugins", "system", "sitzung", "about"]),
+]
+PAGES_BY_KEY = {entry[0]: entry for entry in PAGES}
 
 
 class SettingsWindow(Gtk.ApplicationWindow):
@@ -535,6 +1556,9 @@ class SettingsWindow(Gtk.ApplicationWindow):
         self.theme_preview_cache: dict[str, dict] = {}
         self.theme_preview_pending: set[str] = set()
         self.palette_cards: dict[str, dict] = {}
+        self.built_pages: set[str] = set()
+        self.dirty_pages: set[str] = set()
+        self.css_provider = None
 
         self.toasts = Adw.ToastOverlay()
         self.set_child(self.toasts)
@@ -542,7 +1566,34 @@ class SettingsWindow(Gtk.ApplicationWindow):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         root.add_css_class("app-bg")
         self.toasts.set_child(root)
-        root.append(Adw.HeaderBar())
+
+        header = Adw.HeaderBar()
+        header.add_css_class("app-header")
+        title_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        title_box.set_valign(Gtk.Align.CENTER)
+        header_icon = Gtk.Box()
+        header_icon.add_css_class("app-header-icon")
+        header_icon.set_size_request(32, 32)
+        header_icon.set_valign(Gtk.Align.CENTER)
+        header_image = Gtk.Image.new_from_icon_name("preferences-system-symbolic")
+        header_image.set_pixel_size(18)
+        header_image.set_halign(Gtk.Align.CENTER)
+        header_image.set_valign(Gtk.Align.CENTER)
+        header_icon.append(header_image)
+        title_box.append(header_icon)
+        title_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        title_text.set_valign(Gtk.Align.CENTER)
+        title_label = Gtk.Label(label="Cinder")
+        title_label.add_css_class("app-header-title")
+        title_label.set_halign(Gtk.Align.START)
+        title_sub = Gtk.Label(label=f"Einstellungen · Version {version()}")
+        title_sub.add_css_class("app-header-sub")
+        title_sub.set_halign(Gtk.Align.START)
+        title_text.append(title_label)
+        title_text.append(title_sub)
+        title_box.append(title_text)
+        header.set_title_widget(title_box)
+        root.append(header)
 
         body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         body.set_vexpand(True)
@@ -551,7 +1602,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
         # --- Seitenleiste -------------------------------------------------- #
         sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         sidebar.add_css_class("sidebar")
-        sidebar.set_size_request(300, -1)
+        sidebar.set_size_request(306, -1)
         body.append(sidebar)
 
         search = Gtk.SearchEntry(placeholder_text="Einstellung suchen …")
@@ -569,14 +1620,29 @@ class SettingsWindow(Gtk.ApplicationWindow):
         self.nav.connect("row-selected", self.on_nav)
         scroller.set_child(self.nav)
         self.nav_rows = []
+        self.nav_sections = []
 
-        for key, title, subtitle, icon in PAGES:
-            self.nav.append(self.nav_row(key, title, subtitle, icon))
+        for section_title, keys in SIDEBAR_GROUPS:
+            section_row = Gtk.ListBoxRow()
+            section_row.set_activatable(False)
+            section_row.set_selectable(False)
+            section_row.add_css_class("nav-section")
+            section_label = Gtk.Label(label=section_title.upper(), xalign=0)
+            section_label.add_css_class("nav-section-label")
+            section_row.set_child(section_label)
+            self.nav.append(section_row)
+            section_rows = []
+            for key in keys:
+                _key, title, subtitle, icon = PAGES_BY_KEY[key]
+                row = self.nav_row(key, title, subtitle, icon)
+                self.nav.append(row)
+                section_rows.append((key, row))
+            self.nav_sections.append((section_row, section_rows))
 
         # --- Inhalt -------------------------------------------------------- #
         self.stack = Gtk.Stack()
         self.stack.set_hexpand(True)
-        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         body.append(self.stack)
 
         self.builders = {
@@ -606,8 +1672,6 @@ class SettingsWindow(Gtk.ApplicationWindow):
             "system": self.page_system,
             "sitzung": self.page_sitzung,
         }
-        for key in self.builders:
-            self.reload(key)
 
         self.apply_css()
         start = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -620,15 +1684,17 @@ class SettingsWindow(Gtk.ApplicationWindow):
     # -- Infrastruktur ------------------------------------------------------ #
     def apply_css(self):
         radius = int(self.appearance.get("radius", 20))
-        provider = Gtk.CssProvider()
         css = build_css(self.palette, radius)
-        if self.appearance.get("glass", False):
-            css += glass_css(self.palette)
-        provider.load_from_data(css.encode())
-        Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-        )
-        self.css_provider = provider
+        css += surface_css(surface_style(self.appearance), self.palette)
+        if self.css_provider is None:
+            provider = Gtk.CssProvider()
+            provider.load_from_data(css.encode())
+            Gtk.StyleContext.add_provider_for_display(
+                Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+            self.css_provider = provider
+        else:
+            self.css_provider.load_from_data(css.encode())
 
     def toast(self, message: str):
         self.toasts.add_toast(Adw.Toast.new(message))
@@ -641,13 +1707,32 @@ class SettingsWindow(Gtk.ApplicationWindow):
         if old is not None:
             self.stack.remove(old)
         self.stack.add_named(page, key)
+        self.built_pages.add(key)
+        self.dirty_pages.discard(key)
+
+    def show_page(self, key: str):
+        if key not in self.built_pages or key in self.dirty_pages:
+            self.reload(key)
+        self.stack.set_visible_child_name(key)
+        GLib.idle_add(self._scroll_to_top, key)
+        GLib.timeout_add(80, self._scroll_to_top, key)
+
+    def _scroll_to_top(self, key: str):
+        if self.stack.get_visible_child_name() != key:
+            return False
+        child = self.stack.get_visible_child()
+        if isinstance(child, Gtk.ScrolledWindow):
+            child.get_vadjustment().set_value(0)
+        return False
 
     def reload_all(self):
         visible = self.stack.get_visible_child_name()
-        for key in self.builders:
-            self.reload(key)
+        self.appearance = load_json("appearance.json", APPEARANCE_DEFAULT)
+        self.bar = load_json("bar.json", BAR_DEFAULT)
+        self.dirty_pages.update(self.built_pages)
         self.apply_css()
         if visible:
+            self.reload(visible)
             self.stack.set_visible_child_name(visible)
 
     def action(self, cmd: str, message: str, refresh: bool = True):
@@ -661,14 +1746,29 @@ class SettingsWindow(Gtk.ApplicationWindow):
         return False
 
     def nav_row(self, key, title, subtitle, icon):
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=11)
+        icon_tile = Gtk.Box()
+        icon_tile.add_css_class("nav-icon")
+        icon_tile.set_size_request(34, 34)
+        icon_tile.set_valign(Gtk.Align.CENTER)
         image = Gtk.Image.new_from_icon_name(icon)
-        image.set_pixel_size(20)
+        image.set_pixel_size(18)
+        image.set_halign(Gtk.Align.CENTER)
         image.set_valign(Gtk.Align.CENTER)
-        box.append(image)
+        icon_tile.append(image)
+        box.append(icon_tile)
+
         labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
-        labels.append(text_label(title, "title"))
-        labels.append(text_label(subtitle, "subtitle"))
+        labels.set_hexpand(True)
+        labels.set_valign(Gtk.Align.CENTER)
+        title_label = Gtk.Label(label=title, xalign=0)
+        title_label.add_css_class("title")
+        title_label.set_ellipsize(3)
+        subtitle_label = Gtk.Label(label=subtitle, xalign=0)
+        subtitle_label.add_css_class("subtitle")
+        subtitle_label.set_ellipsize(3)
+        labels.append(title_label)
+        labels.append(subtitle_label)
         box.append(labels)
 
         row = Gtk.ListBoxRow()
@@ -679,13 +1779,20 @@ class SettingsWindow(Gtk.ApplicationWindow):
         return row
 
     def on_nav(self, _listbox, row):
-        if row is not None:
-            self.stack.set_visible_child_name(row.page_key)
+        if row is not None and hasattr(row, "page_key"):
+            self.show_page(row.page_key)
 
     def on_search(self, entry):
         needle = entry.get_text().strip().lower()
-        for _key, row in self.nav_rows:
-            row.set_visible(not needle or needle in row.search_text)
+        matches = {}
+        for key, row in self.nav_rows:
+            visible = not needle or needle in row.search_text
+            row.set_visible(visible)
+            matches[key] = visible
+        for section_row, section_rows in self.nav_sections:
+            section_row.set_visible(
+                not needle or any(matches.get(key, False) for key, _row in section_rows)
+            )
 
     # -- Theme-Palettenkarten ---------------------------------------------- #
     @staticmethod
@@ -860,6 +1967,80 @@ class SettingsWindow(Gtk.ApplicationWindow):
         box.append(grid)
         return box
 
+    def scheme_card_row(self, title, subtitle, schemes, active_key, is_dynamic, on_pick_dynamic, on_pick_static):
+        """Klickbare Karten aller fertigen Farbschemata + dynamisches Wallpaper-Theme."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.add_css_class("card-row")
+        box.append(text_label(title, "row-title"))
+        box.append(text_label(subtitle, "row-sub"))
+
+        search = Gtk.SearchEntry(placeholder_text="Farbschema suchen …")
+        search.set_hexpand(True)
+        box.append(search)
+
+        flow = Gtk.FlowBox()
+        flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        flow.set_homogeneous(True)
+        flow.set_max_children_per_line(5)
+        flow.set_min_children_per_line(2)
+        flow.set_column_spacing(10)
+        flow.set_row_spacing(10)
+        flow.set_valign(Gtk.Align.START)
+        flow.set_halign(Gtk.Align.FILL)
+        box.append(flow)
+        search_texts = {}
+
+        # Dynamisches Wallpaper-Theme
+        dyn_button, dyn_card = self._make_palette_card(
+            "dynamic",
+            "Wallpaper · Dynamisch",
+            is_dynamic,
+            True,
+            "Material-You-Palette aus dem aktuellen Wallpaper (Auto/Dunkel/Hell und Stil wählbar)",
+        )
+        self._paint_palette_card(
+            dyn_card,
+            self.palette.get("background", "#0e1513"),
+            self.palette.get("primary", "#84d6c2"),
+            self.palette.get("secondary", "#84d6c2"),
+            self.palette.get("tertiary", "#f0d080"),
+        )
+        dyn_button.connect("clicked", lambda _b: on_pick_dynamic())
+        search_texts[dyn_button] = "dynamisch wallpaper dynamic auto"
+        flow.append(dyn_button)
+
+        for entry in schemes:
+            key = entry.get("key", "")
+            label = entry.get("label") or entry.get("name", key)
+            mode = entry.get("mode", "dark")
+            colours = entry.get("colours") or {}
+            icon = "☀" if mode == "light" else "☾"
+            tooltip = f"{label} · {'Hell' if mode == 'light' else 'Dunkel'}"
+            button, palette_card = self._make_palette_card(
+                key, f"{label} {icon}", key == active_key, True, tooltip
+            )
+            self._paint_palette_card(
+                palette_card,
+                colours.get("background", self.palette.get("background", "#0e1513")),
+                colours.get("primary", self.palette.get("primary", "#84d6c2")),
+                colours.get("secondary", self.palette.get("secondary", "#84d6c2")),
+                colours.get("tertiary", self.palette.get("tertiary", "#f0d080")),
+            )
+            button.connect("clicked", lambda _b, e=entry: on_pick_static(e))
+            search_texts[button] = f"{key} {label} {mode} hell dunkel".lower()
+            flow.append(button)
+
+        def filter_flow(child):
+            needle = search.get_text().strip().lower()
+            if not needle:
+                return True
+            button = child.get_child()
+            return needle in search_texts.get(button, "")
+
+        flow.set_filter_func(filter_flow)
+        search.connect("search-changed", lambda _e: flow.invalidate_filter())
+        return box
+
     # -- Aussehen ----------------------------------------------------------- #
     def page_aussehen(self):
         wallpaper = os.path.basename(
@@ -884,12 +2065,27 @@ class SettingsWindow(Gtk.ApplicationWindow):
 
         preview = Gtk.Picture()
         preview_path = os.path.realpath(os.path.join(STATE, "current_wallpaper"))
-        if os.path.exists(preview_path):
+        has_wallpaper = os.path.isfile(preview_path)
+        if has_wallpaper:
             preview.set_filename(preview_path)
         preview.set_content_fit(Gtk.ContentFit.COVER)
         preview.set_size_request(-1, 240)
         preview.add_css_class("preview")
         preview.set_overflow(Gtk.Overflow.HIDDEN)
+        preview_overlay = Gtk.Overlay()
+        preview_overlay.set_hexpand(True)
+        preview_overlay.set_child(preview)
+        caption = Gtk.Label(label=wallpaper if has_wallpaper and wallpaper else "Kein Wallpaper")
+        caption.add_css_class("preview-caption")
+        caption.set_ellipsize(3)
+        caption.set_max_width_chars(48)
+        caption_box = Gtk.Box()
+        caption_box.set_halign(Gtk.Align.START)
+        caption_box.set_valign(Gtk.Align.END)
+        caption_box.set_margin_start(14)
+        caption_box.set_margin_bottom(14)
+        caption_box.append(caption)
+        preview_overlay.add_overlay(caption_box)
 
         def wallhaven():
             self.action(f"{script('rice-wallhaven')}", "Wallhaven geöffnet")
@@ -901,8 +2097,28 @@ class SettingsWindow(Gtk.ApplicationWindow):
         wh_box.append(pill("Öffnen", wallhaven, accent=True))
         wh_box.append(pill("Zufall", wallhaven_random))
 
-        # Theme: Modus/Stil global und Pin pro Wallpaper (wie Hyprland-Rice)
-        theme = load_json("theme.json", {"mode": "auto", "variant": "auto"})
+        # Theme: dynamisches Wallpaper-Schema + fertige Schemata (Hyprland-Rice)
+        theme = load_json(
+            "theme.json",
+            {"name": "dynamic", "flavour": "default", "mode": "auto", "variant": "auto"},
+        )
+        try:
+            schemes = json.loads(out(f"{shq(script('rice-theme'))} schemes")) or []
+        except (OSError, ValueError):
+            schemes = []
+        if not isinstance(schemes, list):
+            schemes = []
+        theme_name = theme.get("name", "dynamic") or "dynamic"
+        theme_flavour = theme.get("flavour", "default") or "default"
+        active_key = f"{theme_name}/{theme_flavour}/{theme.get('mode', 'auto')}"
+        active_scheme = next(
+            (entry for entry in schemes if entry.get("key") == active_key), None
+        )
+        is_dynamic = theme_name == "dynamic" or active_scheme is None
+        if not is_dynamic:
+            theme_name = active_scheme.get("name", theme_name)
+            theme_flavour = active_scheme.get("flavour", theme_flavour)
+
         pinned_map = load_json("variants.json", {})
         current_path = os.path.realpath(os.path.join(STATE, "current_wallpaper"))
         pin = pinned_map.get(current_path) if isinstance(pinned_map.get(current_path), str) else None
@@ -912,19 +2128,26 @@ class SettingsWindow(Gtk.ApplicationWindow):
         resolved_mode = (current_meta.get("resolved_mode") if meta_matches else None) or theme.get("mode", "auto")
         variant_name = VARIANT_LABELS.get(resolved_variant, str(resolved_variant))
         mode_name = MODE_LABELS.get(resolved_mode, str(resolved_mode))
-        if pin:
-            detail = f"Stil {VARIANT_LABELS.get(pin, pin)} ist für dieses Wallpaper festgelegt"
-        elif theme.get("variant", "auto") != "auto":
-            detail = "Globaler Stil · Auto-Modus folgt der Helligkeit des Bildes"
+        if is_dynamic:
+            if pin:
+                detail = f"Stil {VARIANT_LABELS.get(pin, pin)} ist für dieses Wallpaper festgelegt"
+            elif theme.get("variant", "auto") != "auto":
+                detail = "Globaler Stil · Auto-Modus folgt der Helligkeit des Bildes"
+            else:
+                detail = "Automatisch aus dem Wallpaper gewählt"
+            active_title = f"Aktiv: {variant_name} · {mode_name}"
         else:
-            detail = "Automatisch aus dem Wallpaper gewählt"
+            static_mode = active_scheme.get("mode", "dark")
+            static_label = active_scheme.get("label") or active_key
+            active_title = f"Aktiv: {static_label} · {MODE_LABELS.get(static_mode, static_mode)}"
+            detail = "Festes Farbschema · bleibt beim Wallpaperwechsel erhalten"
 
         palette_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         palette_panel.add_css_class("theme-panel")
         palette_head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         palette_info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         palette_info.set_hexpand(True)
-        palette_info.append(text_label(f"Aktiv: {variant_name} · {mode_name}", "row-title"))
+        palette_info.append(text_label(active_title, "row-title"))
         palette_info.append(text_label(detail, "row-sub"))
         palette_head.append(palette_info)
         palette_head.append(
@@ -942,11 +2165,16 @@ class SettingsWindow(Gtk.ApplicationWindow):
             )
             if theme.get("mode", "auto") == value:
                 button.add_css_class("active")
+            if not is_dynamic:
+                button.set_sensitive(False)
+                button.set_tooltip_text("Nur für das dynamische Wallpaper-Theme")
             mode_buttons.append(button)
 
         mode_row = card_row(
             "Modus",
-            "Dunkel oder hell; Auto wählt anhand des Wallpapers",
+            "Dunkel oder hell; Auto wählt anhand des Wallpapers"
+            if is_dynamic
+            else "Gilt nur für das dynamische Wallpaper-Theme",
             mode_buttons,
         )
 
@@ -962,16 +2190,32 @@ class SettingsWindow(Gtk.ApplicationWindow):
                 "Globaler Stil: Automatisch" if value == "auto" else f"Globaler Stil: {label}",
             )
 
-        def pick_surface_style(value, label):
-            glas = value == "glass"
+        def pick_dynamic_scheme():
             self.action(
-                f"{script('rice-appearance')} set glass {'on' if glas else 'off'}",
-                "Liquid Glass aktiv" if glas else "Klarer Stil aktiv",
+                f"{script('rice-theme')} set-scheme dynamic default auto",
+                "Theme: Dynamisch (Wallpaper)",
+            )
+
+        def pick_static_scheme(entry):
+            name = str(entry.get("name", ""))
+            flavour = str(entry.get("flavour", "default"))
+            mode = str(entry.get("mode", "dark"))
+            label = entry.get("label") or name
+            mode_label = MODE_LABELS.get(mode, mode)
+            self.action(
+                f"{script('rice-theme')} set-scheme {shq(name)} {shq(flavour)} {shq(mode)}",
+                f"Theme: {label} · {mode_label}",
+            )
+
+        def pick_surface_style(value, label):
+            self.action(
+                f"{script('rice-appearance')} set style {value}",
+                f"Oberflächenstil: {label}",
             )
 
         return page_body(
             text_label("Aussehen", "page-title"),
-            preview,
+            preview_overlay,
             group("Wallpaper"),
             card(
                 card_row("Aktuelles Bild", wallpaper, None),
@@ -983,29 +2227,42 @@ class SettingsWindow(Gtk.ApplicationWindow):
                 mode_row,
                 self.palette_card_row(
                     "Stil für dieses Wallpaper",
-                    "Klicke eine Palette an – die Material-You-Variante gilt nur für das aktuelle Bild",
+                    "Klicke eine Palette an – die Material-You-Variante gilt nur für das aktuelle Bild"
+                    if is_dynamic
+                    else "Nur für das dynamische Wallpaper-Theme verfügbar",
                     THEME_VARIANTS,
                     pin or "auto",
                     pick_wall_variant,
-                    enabled=bool(wallpaper and wallpaper != "unbekannt" and current_path and os.path.exists(current_path)),
+                    enabled=is_dynamic and bool(wallpaper and wallpaper != "unbekannt" and current_path and os.path.exists(current_path)),
                     current_path=current_path,
                     mode=theme.get("mode", "auto"),
                 ),
                 chip_row(
                     "Globaler Stil",
-                    "Fallback für alle Wallpaper ohne eigenen Stil",
+                    "Fallback für alle Wallpaper ohne eigenen Stil"
+                    if is_dynamic
+                    else "Nur für das dynamische Wallpaper-Theme verfügbar",
                     THEME_VARIANTS,
                     theme.get("variant", "auto"),
                     pick_global_variant,
+                    enabled=is_dynamic,
                 ),
             ),
-            group("Oberflächenstil"),
             card(
-                chip_row(
-                    "Stil",
-                    "Liquid Glass: glasige Karten, Glanzkanten und mehr Transparenz",
-                    [("standard", "Klar"), ("glass", "Liquid Glass")],
-                    "glass" if self.appearance.get("glass") else "standard",
+                self.scheme_card_row(
+                    "Fertige Farbschemata",
+                    "Klicke eine Palette an – helle ☀ und dunkle ☾ Schemata aus der Hyprland-Rice-Sammlung; Wallpaperwechsel ändert sie nicht",
+                    schemes,
+                    active_key,
+                    is_dynamic,
+                    pick_dynamic_scheme,
+                    pick_static_scheme,
+                ),
+            ),
+            group("Oberflächen-Stile"),
+            card(
+                surface_style_picker(
+                    surface_style(self.appearance),
                     pick_surface_style,
                 ),
             ),
@@ -1109,6 +2366,9 @@ class SettingsWindow(Gtk.ApplicationWindow):
 
         return page_body(
             text_label("Leiste", "page-title"),
+            text_label("Module der Waybar. Die Form der Leiste (Pillen, Dynamic Island, Notch, "
+                       "Leiste, Minimal) wählst du unter Leisten-Layout; hier schaltest du die "
+                       "Bestandteile.", "row-sub"),
             group("Links"),
             card(
                 toggle("stats", "Systemwerte", "CPU, GPU und RAM anzeigen"),
@@ -1155,7 +2415,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
         current = ", ".join(active_conns) if active_conns else "nicht verbunden"
 
         nets: dict[str, tuple[int, str, bool]] = {}
-        for line in out("LC_ALL=C nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan yes").splitlines():
+        for line in out("LC_ALL=C nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list").splitlines():
             parts = re.split(r"(?<!\\):", line)
             if len(parts) < 4:
                 continue
@@ -1192,13 +2452,18 @@ class SettingsWindow(Gtk.ApplicationWindow):
                     cmd = f"LC_ALL=C nmcli device wifi connect {shq(ssid)}"
                     if pw_entry is not None and pw_entry.get_text():
                         cmd += f" password {shq(pw_entry.get_text())}"
-                    res = run(cmd, wait=True)
-                    if res.returncode == 0:
-                        self.toast(f"Verbunden mit {ssid}")
-                    else:
-                        err = (res.stderr or res.stdout or "").strip().splitlines()
-                        self.toast("Fehlgeschlagen: " + (err[-1][:90] if err else "keine Antwort"))
-                    GLib.timeout_add(600, self._delayed_refresh)
+                    self.toast(f"Verbinde mit {ssid} …")
+
+                    def done(res):
+                        if res.returncode == 0:
+                            self.toast(f"Verbunden mit {ssid}")
+                        else:
+                            err = (res.stderr or res.stdout or "").strip().splitlines()
+                            self.toast("Fehlgeschlagen: " + (err[-1][:90] if err else "keine Antwort"))
+                        GLib.timeout_add(600, self._delayed_refresh)
+                        return False
+
+                    run_threaded(cmd, done)
 
                 box.append(pill("Verbinden", connect))
                 control = box
@@ -1249,12 +2514,17 @@ class SettingsWindow(Gtk.ApplicationWindow):
 
             def toggle_device(mac=mac, name=name, connected=connected):
                 action = "disconnect" if connected else "connect"
-                res = run(f"bluetoothctl {action} {mac}", wait=True)
-                if res.returncode == 0:
-                    self.toast(f"{name} {'getrennt' if connected else 'verbunden'}")
-                else:
-                    self.toast(f"{name}: Aktion fehlgeschlagen")
-                GLib.timeout_add(600, self._delayed_refresh)
+                self.toast(f"{name}: {'Trenne …' if connected else 'Verbinde …'}")
+
+                def done(res):
+                    if res.returncode == 0:
+                        self.toast(f"{name} {'getrennt' if connected else 'verbunden'}")
+                    else:
+                        self.toast(f"{name}: Aktion fehlgeschlagen")
+                    GLib.timeout_add(600, self._delayed_refresh)
+                    return False
+
+                run_threaded(f"bluetoothctl {action} {mac}", done)
 
             rows.append(
                 card_row(
@@ -1276,12 +2546,17 @@ class SettingsWindow(Gtk.ApplicationWindow):
         other_rows = []
         for mac, name in others:
             def pair(mac=mac, name=name):
-                res = run(f"bluetoothctl pair {mac} && bluetoothctl trust {mac}", wait=True)
-                if res.returncode == 0:
-                    self.toast(f"{name} gekoppelt")
-                else:
-                    self.toast(f"{name}: Koppeln fehlgeschlagen")
-                GLib.timeout_add(800, self._delayed_refresh)
+                self.toast(f"{name}: Kopple …")
+
+                def done(res):
+                    if res.returncode == 0:
+                        self.toast(f"{name} gekoppelt")
+                    else:
+                        self.toast(f"{name}: Koppeln fehlgeschlagen")
+                    GLib.timeout_add(800, self._delayed_refresh)
+                    return False
+
+                run_threaded(f"bluetoothctl pair {mac} && bluetoothctl trust {mac}", done)
 
             other_rows.append(card_row(name, mac, pill("Koppeln", pair)))
 
@@ -1372,18 +2647,26 @@ class SettingsWindow(Gtk.ApplicationWindow):
         return active + [m for m in result if m["disabled"]]
 
     def _send_layout(self, items):
-        try:
-            res = subprocess.run([script("rice-monitors"), "set"], input=json.dumps(items),
-                                 capture_output=True, text=True, timeout=45)
-        except Exception as exc:  # noqa: BLE001
-            self.toast(f"Anordnung fehlgeschlagen: {exc}")
-            return
-        if res.returncode == 0:
-            self.toast("Anordnung angewendet")
-        else:
-            lines = (res.stderr or res.stdout).strip().splitlines()
-            self.toast(lines[-1] if lines else "Anordnung fehlgeschlagen")
-        GLib.timeout_add(900, self._delayed_refresh)
+        data = json.dumps(items)
+
+        def done(returncode, text):
+            if returncode == 0:
+                self.toast("Anordnung angewendet")
+            else:
+                lines = text.strip().splitlines()
+                self.toast(lines[-1] if lines else "Anordnung fehlgeschlagen")
+            GLib.timeout_add(900, self._delayed_refresh)
+            return False
+
+        def worker():
+            try:
+                res = subprocess.run([script("rice-monitors"), "set"], input=data,
+                                     capture_output=True, text=True, timeout=45)
+                GLib.idle_add(done, res.returncode, res.stderr or res.stdout or "")
+            except Exception as exc:  # noqa: BLE001
+                GLib.idle_add(done, -1, str(exc))
+
+        threading.Thread(target=worker, daemon=True).start()
 
     @staticmethod
     def _item(m):
@@ -1707,19 +2990,25 @@ class SettingsWindow(Gtk.ApplicationWindow):
 
     # -- System ------------------------------------------------------------- #
     def check_updates(self):
-        try:
-            res = subprocess.run([os.path.join(SCRIPTS, "rice-update"), "--check"],
-                                 capture_output=True, text=True, timeout=60)
-        except Exception as exc:  # noqa: BLE001
-            self.toast(f"Prüfung fehlgeschlagen: {exc}")
-            return
-        text = (res.stdout or res.stderr).strip().splitlines()
-        self.toast(text[-1] if text else "Keine Antwort vom Update-Skript")
+        self.toast("Suche nach Updates …")
+
+        def done(res):
+            text = (res.stdout or res.stderr).strip().splitlines()
+            self.toast(text[-1] if text else "Keine Antwort vom Update-Skript")
+            return False
+
+        run_threaded(f"{shq(os.path.join(SCRIPTS, 'rice-update'))} --check", done)
 
     def make_backup(self):
-        res = subprocess.run([script("rice-backup")], capture_output=True, text=True, timeout=60)
-        text = (res.stdout or res.stderr).strip().splitlines()
-        self.toast(f"Sicherung: {os.path.basename(text[-1])}" if text else "Sicherung fehlgeschlagen")
+        self.toast("Sicherung läuft …")
+
+        def done(res):
+            text = (res.stdout or res.stderr).strip().splitlines()
+            self.toast(f"Sicherung: {os.path.basename(text[-1])}" if text else "Sicherung fehlgeschlagen")
+            GLib.timeout_add(500, self._delayed_refresh)
+            return False
+
+        run_threaded(shq(script("rice-backup")), done)
 
     def page_system(self):
         idle = out(f"grep -oP 'timeout = \\K[0-9]+' {RICE}/config/hypr/hypridle.conf 2>/dev/null | paste -sd'/' -") or "unbekannt"
@@ -1844,9 +3133,20 @@ class SettingsWindow(Gtk.ApplicationWindow):
             card_row("Shell", shell, None),
         ]
 
-    # -- Dynamic Island / Notch --------------------------------------------- #
+    # -- Leisten-Layout / Dynamic Island / Notch ----------------------------- #
     def page_island(self):
         bar = load_json("bar.json", BAR_DEFAULT)
+        layout = str(bar.get("layout", "pillen"))
+        if layout not in LAYOUT_LABELS:
+            layout = "pillen"
+
+        def pick_layout(value, label):
+            self.action(
+                f"{script('rice-bar')} set layout {value}",
+                f"Leisten-Layout: {label}",
+                refresh=True,
+            )
+
         def bar_switch(key, title, subtitle, default=True):
             return self._toggle_switch(
                 bool(bar.get(key, default)),
@@ -1854,15 +3154,23 @@ class SettingsWindow(Gtk.ApplicationWindow):
                 f"{script('rice-bar')} set {key} off",
                 f"{title} an", f"{title} aus", refresh=True)
         return page_body(
-            text_label("Dynamic Island", "page-title"),
-            text_label("Cinder nutzt die Mitte der Waybar als Notch: Workspaces und Uhr in einer Karte. "
-                       "Hier stellst du ein, ob die Notch sichtbar ist und was sie enthält.", "row-sub"),
-            group("Notch"),
-            card(card_row("Notch aktivieren", "Mitte der Leiste mit Workspaces und Uhr", bar_switch("notch", "Notch", "Notch aktiv"))),
+            text_label("Leisten-Layout", "page-title"),
+            text_label("Cinder kann die Leiste als drei schwebende Pillen, Dynamic Island, "
+                       "angedockte Notch, durchgehende Leiste oder nur als kleine Kapsel zeigen. "
+                       "Das Layout legt auch fest, wo die Module sitzen; die Oberflächen-Stile "
+                       "unter Darstellung bleiben kombinierbar.", "row-sub"),
+            group("Layout"),
+            card(layout_picker(layout, pick_layout, self.palette)),
+            group("Mitte (Pillen & Insel)"),
+            card(card_row(
+                "Mitte anzeigen",
+                "Workspaces und Uhr in der Mitte ein- oder ausblenden (Pillen und Dynamic Island)",
+                bar_switch("notch", "Mitte", "Mitte der Leiste"),
+            )),
             group("Bestandteile"),
             card(
-                card_row("Workspaces", "Kanji-Gruppe 1–5 des jeweiligen Monitors", bar_switch("island_workspaces", "Workspaces", "Workspaces in der Notch")),
-                card_row("Uhrzeit", "Uhr in der Notch anzeigen", bar_switch("island_clock", "Uhrzeit", "Uhr in der Notch")),
+                card_row("Workspaces", "Kanji-Gruppe pro Monitor – in der Leiste links", bar_switch("island_workspaces", "Workspaces", "Workspaces in der Mitte")),
+                card_row("Uhrzeit", "Uhr in der Mitte; in der Notch/Minimal-Kapsel zentral", bar_switch("island_clock", "Uhrzeit", "Uhr in der Mitte")),
                 card_row("Sekunden", "Uhr mit Sekundenanzeige", bar_switch("island_seconds", "Sekunden", "Sekundenanzeige", False)),
             ),
         )
@@ -1874,6 +3182,8 @@ class SettingsWindow(Gtk.ApplicationWindow):
         dnd = "do-not-disturb" in out("makoctl mode 2>/dev/null")
         muted = "yes" in out("pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null").lower()
         theme = load_json("theme.json", {"mode": "auto", "variant": "auto"})
+        night = load_json("night.json", {"on": False, "temp": 4000})
+        game = load_json("game.json", {"on": False})
 
         wifi_sw = self._toggle_switch(wifi, "nmcli radio wifi on", "nmcli radio wifi off",
                                       "WLAN an", "WLAN aus", refresh=True)
@@ -1884,6 +3194,12 @@ class SettingsWindow(Gtk.ApplicationWindow):
         mute_sw = self._toggle_switch(muted, "pactl set-sink-mute @DEFAULT_SINK@ toggle",
                                       "pactl set-sink-mute @DEFAULT_SINK@ toggle",
                                       "Ton aus", "Ton an", refresh=True)
+        night_sw = self._toggle_switch(night.get("on", False), f"{script('rice-night')} on",
+                                       f"{script('rice-night')} off",
+                                       "Nachtmodus an", "Nachtmodus aus", refresh=True)
+        game_sw = self._toggle_switch(game.get("on", False), f"{script('rice-game')} on",
+                                      f"{script('rice-game')} off",
+                                      "Gaming-Modus an", "Gaming-Modus aus", refresh=True)
 
         def pick_mode(value, label):
             self.action(f"{script('rice-theme')} set-mode {value}", f"Theme: {label}")
@@ -1903,6 +3219,8 @@ class SettingsWindow(Gtk.ApplicationWindow):
                 card_row("Bluetooth", "Adapter ein- oder ausschalten", bt_sw),
                 card_row("Nicht stören", "Benachrichtigungen stumm schalten", dnd_sw),
                 card_row("Ton", "Ausgabe stummschalten", mute_sw),
+                card_row("Nachtmodus", "Blaulichtfilter (Farbtemperatur)", night_sw),
+                card_row("Gaming-Modus", "Leistung + Benachrichtigungen stumm", game_sw),
             ),
             group("Theme"),
             chip_row("Modus", "Farbschema des Systems", [("auto", "Auto"), ("dark", "Dunkel"), ("light", "Hell")],
@@ -2389,7 +3707,6 @@ class SettingsWindow(Gtk.ApplicationWindow):
             rows.append(card_row("Keine Sicherungen", "Erstelle eine vollständige Sicherung des Rice", None))
         def make_full():
             self.make_backup()
-            GLib.timeout_add(500, self._delayed_refresh)
         sections = [("leiste", "Leiste"), ("aussehen", "Aussehen & Farben"), ("hyprland", "Hyprland & Keybinds"), ("system", "System & Idle")]
         sec_btns = []
         for key, label in sections:

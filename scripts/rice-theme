@@ -1,26 +1,33 @@
 #!/usr/bin/env bash
 # ===========================================================================
-#  rice-theme – Farbschema (Material You) aus dem Wallpaper steuern
+#  rice-theme – Farbschema (Theme) waehlen: dynamisch aus dem Wallpaper
+#               oder ein fertiges Schema wie in der Hyprland-Rice
 #
 #    rice-theme                              Status als JSON
 #    rice-theme status                       dito
-#    rice-theme resolve [bild]               wirksamen Stil als JSON
+#    rice-theme resolve [bild]               wirksames Schema als JSON
+#    rice-theme schemes                      fertige Schemata als JSON
 #    rice-theme preview <bild> [stil] [modus] Vorschau-Palette als JSON
-#    rice-theme set-mode auto|dark|light     Hell/Dunkel/Auto
-#    rice-theme set-variant auto|<stil>      globaler Stil
+#    rice-theme set-scheme <name> [flavour] [mode]
+#                                            fertiges Schema aktivieren
+#    rice-theme set-mode auto|dark|light     Hell/Dunkel/Auto (dynamisch)
+#    rice-theme set-variant auto|<stil>      globaler Stil (dynamisch)
 #    rice-theme set-wall-variant auto|<stil> [bild]
-#                                            Stil pro Wallpaper (Pin)
-#    rice-theme random                       zufaelliger Stil + Modus
-#    rice-theme list                         verfuegbare Stile
+#                                            Stil pro Wallpaper (Pin, dynamisch)
+#    rice-theme random                       zufaelliges Schema (inkl. dynamisch)
+#    rice-theme reset                        dynamisch, Auto/Auto
+#    rice-theme list                         verfuegbare dynamische Stile
 #
-#  Stile: tonalspot, vibrant, expressive, fidelity, fruitsalad, monochrome,
-#         neutral, rainbow, content, auto (matugen waehlt aus dem Bild)
-#  Modus: auto (smart), dark, light
+#  Dynamische Stile: tonalspot, vibrant, expressive, fidelity, fruitsalad,
+#        monochrome, neutral, rainbow, content, auto (matugen waehlt aus dem Bild)
+#  Modus (dynamisch): auto (smart), dark, light
+#  Fertige Schemata: config/themes/schemes/<name>/<flavour>/<mode>.txt
 #
 #  Dateien in ~/.local/state/burner-rice:
-#    theme.json          { "mode": "...", "variant": "..." } (global)
-#    variants.json       { "/abs/bild.jpg": "vibrant" } (pro Wallpaper)
-#    theme-current.json  zuletzt von rice-wall aufgeloester Stil
+#    theme.json          { "name": "dynamic", "flavour": "default",
+#                          "mode": "auto", "variant": "auto" }
+#    variants.json       { "/abs/bild.jpg": "vibrant" } (pro Wallpaper, dynamisch)
+#    theme-current.json  zuletzt von rice-wall aufgeloestes Schema
 # ===========================================================================
 set -uo pipefail
 
@@ -30,6 +37,8 @@ CURRENT="$STATE/current_wallpaper"
 THEME_FILE="$STATE/theme.json"
 VARIANTS_FILE="$STATE/variants.json"
 CURRENT_FILE="$STATE/theme-current.json"
+SCHEMES_DIR="$RICE_DIR/config/themes/schemes"
+RENDERER="$RICE_DIR/scripts/rice-theme-render.py"
 SOURCE_INDEX="${MATUGEN_SOURCE_INDEX:-0}"
 [[ "$SOURCE_INDEX" =~ ^[0-4]$ ]] || SOURCE_INDEX=0
 
@@ -39,7 +48,7 @@ mkdir -p "$STATE"
 
 ensure_state() {
 	if ! jq -e 'type == "object"' "$THEME_FILE" >/dev/null 2>&1; then
-		printf '{"mode":"auto","variant":"auto"}\n' >"$THEME_FILE"
+		printf '{"name":"dynamic","flavour":"default","mode":"auto","variant":"auto"}\n' >"$THEME_FILE"
 	fi
 	if ! jq -e 'type == "object"' "$VARIANTS_FILE" >/dev/null 2>&1; then
 		printf '{}\n' >"$VARIANTS_FILE"
@@ -87,6 +96,20 @@ strip_ansi() {
 	sed -r 's/\x1B\[[0-9;]*[mK]//g'
 }
 
+theme_name() {
+	local n
+	n=$(jq -r '.name // "dynamic"' "$THEME_FILE" 2>/dev/null || echo dynamic)
+	[ -n "$n" ] || n=dynamic
+	printf '%s\n' "$n"
+}
+
+theme_flavour() {
+	local f
+	f=$(jq -r '.flavour // "default"' "$THEME_FILE" 2>/dev/null || echo default)
+	[ -n "$f" ] || f=default
+	printf '%s\n' "$f"
+}
+
 theme_mode() {
 	local m
 	m=$(jq -r '.mode // "auto"' "$THEME_FILE" 2>/dev/null || echo auto)
@@ -99,11 +122,24 @@ theme_variant() {
 	normalize_variant "$v" 2>/dev/null || echo auto
 }
 
+# Aktives festes Schema pruefen; bei fehlender Datei auf dynamisch zurueckfallen.
+effective_static() {
+	local name flavour mode
+	name=$(theme_name)
+	[ "$name" != dynamic ] || return 1
+	flavour=$(theme_flavour)
+	mode=$(theme_mode)
+	case "$mode" in dark | light) ;; *) return 1 ;; esac
+	[ -f "$SCHEMES_DIR/$name/$flavour/$mode.txt" ] || return 1
+	printf '%s %s %s\n' "$name" "$flavour" "$mode"
+}
+
 write_theme() {
-	local mode="$1" variant="$2" tmp
+	local mode="$1" variant="$2" name="${3:-$(theme_name)}" flavour="${4:-$(theme_flavour)}" tmp
 	tmp=$(mktemp "$STATE/.theme.XXXXXX") || return 1
-	printf '{"mode":"%s","variant":"%s"}\n' "$mode" "$variant" >"$tmp"
-	mv -f "$tmp" "$THEME_FILE"
+	jq -n --arg name "$name" --arg flavour "$flavour" --arg mode "$mode" --arg variant "$variant" \
+		'{name:$name, flavour:$flavour, mode:$mode, variant:$variant}' >"$tmp" &&
+		mv -f "$tmp" "$THEME_FILE"
 }
 
 current_image() {
@@ -122,22 +158,43 @@ pinned_variant() {
 	jq -r --arg p "$img" '.[$p] // empty' "$VARIANTS_FILE" 2>/dev/null || true
 }
 
-# Wirksamer Stil fuer ein Bild: Pin > globaler Stil, Modus bleibt global.
+scheme_label() {
+	local flavour="$1" name="$2"
+	if [ "$flavour" = default ]; then printf '%s\n' "$name"; else printf '%s %s\n' "$name" "$flavour"; fi
+}
+
+# Wirksames Schema fuer ein Bild: bei dynamisch Pin > globaler Stil,
+# bei festem Schema die Datei unter config/themes/schemes.
 resolve_json() {
-	local img="${1:-}"
-	local mode variant pin="" mt mm
+	local img="${1:-}" mode variant pin="" mt mm name flavour static=false scheme_key label
 	if [ -n "$img" ]; then img=$(abs_image "$img"); else img=$(current_image); fi
-	mode=$(theme_mode)
-	variant=$(theme_variant)
-	pin=$(pinned_variant "$img")
-	[ -n "$pin" ] && variant="$pin"
-	mt=$(matugen_type "$variant")
-	mm=$(matugen_mode "$mode")
-	jq -n --arg wallpaper "$img" --arg mode "$mode" --arg variant "$variant" \
-		--arg pinned "$pin" --arg mt "$mt" --arg mm "$mm" \
-		'{wallpaper:$wallpaper, mode:$mode, variant:$variant,
-		  pinned:(if $pinned == "" then null else $pinned end),
-		  matugen_type:$mt, matugen_mode:$mm}'
+	if read -r name flavour mode < <(effective_static); then
+		static=true
+		variant=$(theme_variant)
+		mt=""
+		mm=""
+		label=$(scheme_label "$flavour" "$name")
+		scheme_key="$name/$flavour/$mode"
+	else
+		name=dynamic
+		flavour=default
+		mode=$(theme_mode)
+		variant=$(theme_variant)
+		pin=$(pinned_variant "$img")
+		[ -n "$pin" ] && variant="$pin"
+		mt=$(matugen_type "$variant")
+		mm=$(matugen_mode "$mode")
+		label=Dynamisch
+		scheme_key="dynamic/default/$mode"
+	fi
+	jq -n --arg wallpaper "$img" --arg name "$name" --arg flavour "$flavour" \
+		--arg mode "$mode" --arg variant "$variant" --arg pinned "$pin" \
+		--arg mt "$mt" --arg mm "$mm" --argjson static "$static" \
+		--arg label "$label" --arg scheme_key "$scheme_key" \
+		'{wallpaper:$wallpaper, name:$name, flavour:$flavour, mode:$mode,
+		  variant:$variant, pinned:(if $pinned == "" then null else $pinned end),
+		  matugen_type:$mt, matugen_mode:$mm, static:$static, label:$label,
+		  scheme_key:$scheme_key}'
 }
 
 status_json() {
@@ -146,12 +203,17 @@ status_json() {
 	if jq -e 'type == "object"' "$CURRENT_FILE" >/dev/null 2>&1; then
 		jq -n --argjson r "$r" --slurpfile c "$CURRENT_FILE" '
 			($c[0] // {}) as $cur |
+			(($cur.scheme_name // "dynamic") + "/" + ($cur.scheme_flavour // "default") + "/" + ($cur.scheme_mode // $cur.mode // "")) as $cur_key |
+			(($cur.wallpaper // "") == $r.wallpaper and $r.wallpaper != "" and $cur_key == $r.scheme_key) as $match |
 			$r + {
-				resolved_mode: (if (($cur.wallpaper // "") == $r.wallpaper and $r.wallpaper != "") then ($cur.resolved_mode // null) else null end),
-				resolved_variant: (if (($cur.wallpaper // "") == $r.wallpaper and $r.wallpaper != "") then ($cur.resolved_variant // null) else null end)
+				resolved_mode: (if $match then ($cur.resolved_mode // null) elif $r.static then $r.mode else null end),
+				resolved_variant: (if $match then ($cur.resolved_variant // null) else null end)
 			}'
 	else
-		printf '%s\n' "$r" | jq '. + {resolved_mode:null, resolved_variant:null}'
+		printf '%s\n' "$r" | jq '. + {
+			resolved_mode: (if .static then .mode else null end),
+			resolved_variant: null
+		}'
 	fi
 }
 
@@ -174,7 +236,11 @@ parse_scheme_line() {
 }
 
 cmd_set_mode() {
-	local mode variant
+	local mode variant name
+	if [ "$(theme_name)" != dynamic ]; then
+		echo "rice-theme: Modus ist Teil des festen Schemas; waehle set-scheme dynamic oder ein anderes Schema" >&2
+		exit 2
+	fi
 	mode=$(normalize_mode "${1:-}") || {
 		echo "rice-theme: Modus muss auto, dark oder light sein" >&2
 		exit 2
@@ -193,7 +259,7 @@ cmd_set_variant() {
 	}
 	mode=$(theme_mode)
 	write_theme "$mode" "$variant"
-	apply_colors
+	[ "$(theme_name)" = dynamic ] && apply_colors
 	status_json
 }
 
@@ -221,32 +287,124 @@ cmd_set_wall_variant() {
 	fi
 	mv -f "$tmp" "$VARIANTS_FILE"
 	cur=$(current_image)
-	if [ -n "$cur" ] && [ "$img" = "$cur" ]; then
+	if [ -n "$cur" ] && [ "$img" = "$cur" ] && [ "$(theme_name)" = dynamic ]; then
 		apply_colors
 	fi
 	resolve_json "$img"
 }
 
-cmd_random() {
-	local variant mode cur tmp i=0
-	while [ "$i" -lt 8 ]; do
-		variant="${VARIANTS[RANDOM % ${#VARIANTS[@]}]}"
-		i=$((i + 1))
-		[ "$variant" != "$(theme_variant)" ] && break
-	done
-	if [ $((RANDOM % 2)) -eq 0 ]; then mode=dark; else mode=light; fi
+cmd_set_scheme() {
+	local name="${1:-}" flavour="${2:-}" mode="${3:-}" entry key variant cur
+	[ -n "$name" ] || {
+		echo "rice-theme: Name des Schemas fehlt (dynamic oder z.B. catppuccin)" >&2
+		exit 2
+	}
+	variant=$(theme_variant)
+	if [ "$name" = dynamic ] || [ "$name" = auto ]; then
+		flavour=default
+		if [ -n "$mode" ]; then
+			mode=$(normalize_mode "$mode") || {
+				echo "rice-theme: Modus muss auto, dark oder light sein" >&2
+				exit 2
+			}
+		else
+			mode=auto
+		fi
+		write_theme "$mode" "$variant" dynamic default
+		apply_colors
+		status_json
+		return
+	fi
+	if [ "$name" = wallpaper ] || [ "$name" = "dynamisch" ]; then
+		write_theme auto "$variant" dynamic default
+		apply_colors
+		status_json
+		return
+	fi
+	# Festes Schema: fehlende Teile eindeutig aufloesen lassen.
+	entry=$("$RENDERER" schemes "$RICE_DIR" | jq -c \
+		--arg n "$name" --arg f "$flavour" --arg m "$mode" '
+		[.[] | select(.name == $n
+			and ($f == "" or .flavour == $f)
+			and ($m == "" or .mode == $m))]')
+	local count
+	count=$(printf '%s' "$entry" | jq 'length')
+	if [ "$count" -eq 0 ]; then
+		echo "rice-theme: Schema nicht gefunden (Name/Flavour/Modus pruefen)" >&2
+		exit 1
+	fi
+	if [ "$count" -gt 1 ]; then
+		echo "rice-theme: mehrere Schemata passen: $(printf '%s' "$entry" | jq -r 'map(.key) | join(", ")')" >&2
+		exit 2
+	fi
+	key=$(printf '%s' "$entry" | jq -r '.[0].key')
+	name=$(printf '%s' "$entry" | jq -r '.[0].name')
+	flavour=$(printf '%s' "$entry" | jq -r '.[0].flavour')
+	mode=$(printf '%s' "$entry" | jq -r '.[0].mode')
+	write_theme "$mode" "$variant" "$name" "$flavour" || exit 1
+	apply_colors
+	status_json
+}
+
+cmd_reset() {
+	local cur tmp
+	write_theme auto auto dynamic default
 	cur=$(current_image)
 	if [ -n "$cur" ] && jq -e --arg p "$cur" 'has($p)' "$VARIANTS_FILE" >/dev/null 2>&1; then
 		tmp=$(mktemp "$STATE/.variants.XXXXXX") || exit 1
 		jq --arg p "$cur" 'del(.[$p])' "$VARIANTS_FILE" >"$tmp" && mv -f "$tmp" "$VARIANTS_FILE"
 	fi
-	write_theme "$mode" "$variant"
 	apply_colors
 	status_json
 }
 
+cmd_random() {
+	local current_key pick cname cflavour cmode variant old_variant mode cur tmp attempt
+	local -a candidates static_keys
+	mapfile -t static_keys < <("$RENDERER" schemes "$RICE_DIR" 2>/dev/null | jq -r '.[].key' 2>/dev/null || true)
+	candidates=("${static_keys[@]}" "dynamic/default/auto" "dynamic/default/dark" "dynamic/default/light")
+	current_key="$(theme_name)/$(theme_flavour)/$(theme_mode)"
+	old_variant=$(theme_variant)
+	for attempt in 1 2 3 4 5 6 7 8 9 10; do
+		pick="${candidates[RANDOM % ${#candidates[@]}]}"
+		IFS=/ read -r cname cflavour cmode <<<"$pick"
+		if [ "$cname" = dynamic ]; then
+			local i=0
+			while [ "$i" -lt 8 ]; do
+				variant="${VARIANTS[RANDOM % ${#VARIANTS[@]}]}"
+				i=$((i + 1))
+				[ "$variant" != "$old_variant" ] && break
+			done
+			if [ "$pick" = "$current_key" ] && [ "$variant" = "$old_variant" ] && [ "$attempt" -lt 10 ]; then
+				continue
+			fi
+			write_theme "$cmode" "$variant" dynamic default
+			cur=$(current_image)
+			if [ -n "$cur" ] && jq -e --arg p "$cur" 'has($p)' "$VARIANTS_FILE" >/dev/null 2>&1; then
+				tmp=$(mktemp "$STATE/.variants.XXXXXX") || exit 1
+				jq --arg p "$cur" 'del(.[$p])' "$VARIANTS_FILE" >"$tmp" && mv -f "$tmp" "$VARIANTS_FILE"
+			fi
+			break
+		fi
+		[ "$pick" = "$current_key" ] && [ "$attempt" -lt 10 ] && continue
+		write_theme "$cmode" "$old_variant" "$cname" "$cflavour"
+		break
+	done
+	apply_colors
+	status_json
+}
+
+cmd_schemes() {
+	if [ -x "$RENDERER" ]; then
+		"$RENDERER" schemes "$RICE_DIR"
+	else
+		printf '[]\n'
+	fi
+}
+
 cmd_preview() {
 	local img variant mode pin mt mm raw tmp line resolved_mode resolved_variant
+	local name flavour static_entry
 	local -a select
 	img=$(abs_image "${1:-}") || {
 		echo "rice-theme: Bild fehlt" >&2
@@ -256,6 +414,27 @@ cmd_preview() {
 		echo "rice-theme: $img nicht gefunden" >&2
 		exit 1
 	}
+	# Festes Schema: Vorschau kommt direkt aus der Schema-Datei, unabhaengig
+	# von Wallpaper-Stil/Pin.
+	if read -r name flavour mode < <(effective_static); then
+		static_entry=$("$RENDERER" schemes "$RICE_DIR" | jq -c --arg k "$name/$flavour/$mode" \
+			'[.[] | select(.key == $k)][0] // empty')
+		if [ -n "$static_entry" ]; then
+			jq -n --arg wallpaper "$img" --argjson e "$static_entry" --arg variant "$(theme_variant)" '
+				{
+					wallpaper: $wallpaper,
+					name: $e.name,
+					flavour: $e.flavour,
+					mode: $e.mode,
+					variant: $variant,
+					pinned: null,
+					resolved_mode: $e.mode,
+					resolved_variant: null,
+					colours: $e.colours
+				}'
+			return
+		fi
+	fi
 	pin=$(pinned_variant "$img")
 	if [ -n "${2:-}" ]; then
 		variant=$(normalize_variant "$2") || {
@@ -297,6 +476,8 @@ cmd_preview() {
 		--arg pinned "$pin" '
 		{
 			wallpaper: $wallpaper,
+			name: "dynamic",
+			flavour: "default",
 			mode: $mode,
 			variant: $variant,
 			pinned: (if $pinned == "" then null else $pinned end),
@@ -327,18 +508,21 @@ ensure_state
 case "${1:-status}" in
 status) status_json ;;
 resolve) resolve_json "${2:-}" ;;
+schemes) cmd_schemes ;;
 list) cmd_list ;;
 preview) shift; cmd_preview "$@" ;;
+set-scheme) shift; cmd_set_scheme "$@" ;;
 set-mode) shift; cmd_set_mode "${1:-}" ;;
 set-variant) shift; cmd_set_variant "${1:-}" ;;
 set-wall-variant) shift; cmd_set_wall_variant "$@" ;;
 random) cmd_random ;;
+reset) cmd_reset ;;
 *)
 	cat >&2 <<EOF
-usage: rice-theme [status|resolve [bild]|preview <bild> [stil] [modus]|
-                   set-mode auto|dark|light|
+usage: rice-theme [status|resolve [bild]|schemes|preview <bild> [stil] [modus]|
+                   set-scheme <name> [flavour] [mode]|set-mode auto|dark|light|
                    set-variant auto|${VARIANTS[*]// /|}|
-                   set-wall-variant auto|<stil> [bild]|random|list]
+                   set-wall-variant auto|<stil> [bild]|random|reset|list]
 EOF
 	exit 2
 	;;

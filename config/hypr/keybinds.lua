@@ -51,8 +51,8 @@ bind("SUPER + Q", run("kitty"))
 bind("SUPER + Return", run("kitty"))
 bind("SUPER + W", run("zen-browser"))
 bind("SUPER + P", run("kate"))
-bind("SUPER + E", run("dolphin"))
-bind("CTRL + ALT + V", run("pavucontrol"))
+bind("SUPER + E", run("nemo"))
+bind("CTRL + ALT + V", run("prlimit --stack=unlimited pwvucontrol"))
 bind("SUPER + B", run(RICE .. "/scripts/rice-bluetooth"))
 bind("SUPER + ALT + N", run(RICE .. "/scripts/rice-wifi"))
 
@@ -166,6 +166,7 @@ bind("XF86MonBrightnessDown", run(SCRIPTS .. "/brightness.sh --dec"), { locked =
 -- Medien
 bind("CTRL + SUPER + Space", run("playerctl play-pause"), { locked = true })
 bind("XF86AudioPlay", run("playerctl play-pause"), { locked = true })
+bind("SUPER + ALT + P", run("kitty --class rice-player --title 'Cinder Player' -e " .. TOOLS .. "/rice-player"))
 bind("XF86AudioNext", run("playerctl next"), { locked = true })
 bind("XF86AudioPrev", run("playerctl previous"), { locked = true })
 
@@ -181,6 +182,8 @@ bind("SUPER + SHIFT + C", run("hyprpicker -a"))
 bind("SUPER + SHIFT + W", run(RICE .. "/scripts/rice-wall --random"))
 bind("SUPER + ALT + W", run(RICE .. "/scripts/rice-wallhaven"))
 bind("CTRL + SUPER + SHIFT + T", run(RICE .. "/scripts/rice-theme random"))
+bind("CTRL + SUPER + N", run(TOOLS .. "/rice-night toggle"))
+bind("CTRL + SUPER + G", run(TOOLS .. "/rice-game toggle"))
 
 -- Rice wechseln ----------------------------------------------------------
 bind("SUPER + SHIFT + R", run(RICE .. "/scripts/rice-switch burner"))

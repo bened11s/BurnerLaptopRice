@@ -34,6 +34,25 @@ state_dnd() {
 	if makoctl mode 2>/dev/null | grep -q 'do-not-disturb'; then echo "an"; else echo "aus"; fi
 }
 
+state_night() {
+	local on t
+	on=$(jq -r '.on // false' "$STATE/night.json" 2>/dev/null) || on=false
+	if [ "$on" = true ]; then
+		t=$(jq -r '.temp // 4000' "$STATE/night.json" 2>/dev/null)
+		echo "an (${t}K)"
+	else
+		echo "aus"
+	fi
+}
+
+state_game() {
+	if [ "$(jq -r '.on // false' "$STATE/game.json" 2>/dev/null)" = true ]; then
+		echo "an"
+	else
+		echo "aus"
+	fi
+}
+
 state_gtk() {
 	if [ -f "$HOME/.config/gtk-3.0/burner-colors.css" ]; then echo "an"; else echo "aus"; fi
 }
@@ -43,6 +62,25 @@ state_appr_radius() { state_appr radius; }
 state_appr_alpha() { state_appr alpha; }
 state_appr_size() { state_appr size; }
 state_appr_weight() { state_appr weight; }
+state_appr_style() {
+	local s
+	s=$(jq -r '.style // empty' "$STATE/appearance.json" 2>/dev/null || true)
+	if [ -z "$s" ]; then
+		if [ "$(jq -r '.glass // false' "$STATE/appearance.json" 2>/dev/null || true)" = "true" ]; then
+			s=glass
+		else
+			s=standard
+		fi
+	fi
+	case "$s" in
+	standard) echo "Klar" ;;
+	glass) echo "Liquid Glass" ;;
+	aurora) echo "Aurora" ;;
+	neon) echo "Neon" ;;
+	flat) echo "Flach" ;;
+	*) echo "$s" ;;
+	esac
+}
 
 state_bar() {
 	local v
@@ -51,6 +89,19 @@ state_bar() {
 	true) echo "an" ;;
 	false) echo "aus" ;;
 	*) echo "?" ;;
+	esac
+}
+
+state_bar_layout() {
+	local v
+	v=$(jq -r '.layout // "pillen"' "$STATE/bar.json" 2>/dev/null) || v=pillen
+	case "$v" in
+	pillen) echo "Pillen" ;;
+	insel) echo "Dynamic Island" ;;
+	notch) echo "Notch" ;;
+	leiste) echo "Leiste" ;;
+	minimal) echo "Minimal" ;;
+	*) echo "$v" ;;
 	esac
 }
 
@@ -110,6 +161,39 @@ state_theme_wall_pin() {
 	state_theme_variant_label "$pin"
 }
 
+# Aktives festes Schema (Name/Flavour/Modus), falls theme.json darauf zeigt.
+state_theme_static_field() {
+	local name flavour mode
+	name=$(jq -r '.name // "dynamic"' "$STATE/theme.json" 2>/dev/null) || name=dynamic
+	[ -n "$name" ] && [ "$name" != dynamic ] || return 1
+	flavour=$(jq -r '.flavour // "default"' "$STATE/theme.json" 2>/dev/null) || flavour=default
+	mode=$(jq -r '.mode // "auto"' "$STATE/theme.json" 2>/dev/null) || mode=auto
+	case "$mode" in dark | light) ;; *) return 1 ;; esac
+	[ -f "$RICE_DIR/config/themes/schemes/$name/$flavour/$mode.txt" ] || return 1
+	case "${1:-}" in
+	name) echo "$name" ;;
+	flavour) echo "$flavour" ;;
+	mode) echo "$mode" ;;
+	esac
+}
+
+state_theme_is_static() {
+	state_theme_static_field name >/dev/null 2>&1
+}
+
+state_theme_label() {
+	local name flavour mode label
+	if name=$(state_theme_static_field name); then
+		flavour=$(state_theme_static_field flavour)
+		mode=$(state_theme_static_field mode)
+		label="$name"
+		[ "$flavour" = default ] || label="$label $flavour"
+		if [ "$mode" = light ]; then echo "$label · Hell"; else echo "$label · Dunkel"; fi
+	else
+		echo "$(state_theme_variant) · $(state_theme_mode)"
+	fi
+}
+
 # --- Aktionen ---------------------------------------------------------------
 run_action() {
 	case "$1" in
@@ -118,16 +202,23 @@ run_action() {
 		wallpaper-fav)    "$SCRIPTS/rice-wall" --favorite ;;
 		wallhaven-open)   setsid "$SCRIPTS/rice-wallhaven" >/dev/null 2>&1 & ;;
 		colors-regen)     "$SCRIPTS/rice-wall" --recolor && notify "Farben neu erzeugt" ;;
+		theme-dynamic)    "$SCRIPTS/rice-theme" set-scheme dynamic default auto >/dev/null && notify "Dynamisches Wallpaper-Theme aktiv" ;;
+		theme-scheme-*)
+			key="${1#theme-scheme-}"
+			IFS=/ read -r sname sflavour smode <<<"$key"
+			if "$SCRIPTS/rice-theme" set-scheme "$sname" "$sflavour" "$smode" >/dev/null; then
+				if [ "$sname" = dynamic ]; then
+					notify "Theme: Dynamisch · $(state_theme_mode)"
+				else
+					notify "Theme: $sname $sflavour · $smode"
+				fi
+			fi
+			;;
 		theme-mode-*)     "$SCRIPTS/rice-theme" set-mode "${1#theme-mode-}" >/dev/null ;;
 		theme-variant-*)  "$SCRIPTS/rice-theme" set-variant "${1#theme-variant-}" >/dev/null ;;
 		theme-wall-*)     "$SCRIPTS/rice-theme" set-wall-variant "${1#theme-wall-}" >/dev/null ;;
 		theme-random)     "$SCRIPTS/rice-theme" random >/dev/null && notify "Zufälliges Farbschema aktiv" ;;
-		theme-reset)
-			"$SCRIPTS/rice-theme" set-mode auto >/dev/null
-			"$SCRIPTS/rice-theme" set-variant auto >/dev/null
-			"$SCRIPTS/rice-theme" set-wall-variant auto >/dev/null
-			notify "Theme auf Auto zurückgesetzt"
-			;;
+		theme-reset)      "$SCRIPTS/rice-theme" reset >/dev/null && notify "Theme auf Auto zurückgesetzt" ;;
 		gtk-on)           "$SCRIPTS/rice-wall" --restore && notify "GTK-Farben an" ;;
 		gtk-off)          "$SCRIPTS/rice-wall" --gtk-off && notify "GTK-Farben aus" ;;
 		bar-restart)      "$SCRIPTS/rice-waybar" restart && notify "Leiste neu gestartet" ;;
@@ -186,14 +277,19 @@ run_action() {
 		appr-weight-400)  "$SCRIPTS/rice-appearance" set weight 400 ;;
 		appr-weight-500)  "$SCRIPTS/rice-appearance" set weight 500 ;;
 		appr-weight-700)  "$SCRIPTS/rice-appearance" set weight 700 ;;
+		surface-*)        "$SCRIPTS/rice-appearance" set style "${1#surface-}" ;;
 		appr-reset)       "$SCRIPTS/rice-appearance" reset && notify "Darstellung zurückgesetzt" ;;
 		bar-stats)        "$SCRIPTS/rice-bar" toggle stats ;;
 		bar-media)        "$SCRIPTS/rice-bar" toggle media ;;
 		bar-tray)         "$SCRIPTS/rice-bar" toggle tray ;;
 		bar-notify)       "$SCRIPTS/rice-bar" toggle notify ;;
 		bar-clock12)      "$SCRIPTS/rice-bar" toggle clock12 ;;
+		layout-*)         "$SCRIPTS/rice-bar" set layout "${1#layout-}" ;;
 		bar-reset)        "$SCRIPTS/rice-bar" reset && notify "Leiste zurückgesetzt" ;;
 		lock)             hyprlock -c "$CONF/hyprlock.conf" ;;
+		night-toggle)     "$SCRIPTS/rice-night" toggle ;;
+		night-menu)       "$SCRIPTS/rice-night" menu ;;
+		game-toggle)      "$SCRIPTS/rice-game" toggle ;;
 		power)            "$SCRIPTS/rice-power" ;;
 		to-main)          "$SCRIPTS/rice-switch" main ;;
 		*) notify "Unbekannter Eintrag: $1" ;;
@@ -204,7 +300,7 @@ run_action() {
 page_main() {
 	cat <<EOF
 󰸉  Wallpaper: $(state_wall)|menu:wallpaper
-󰏘  Theme: $(state_theme_variant) · $(state_theme_mode)|menu:theme
+󰏘  Theme: $(state_theme_label)|menu:theme
 󰍹  Monitore: $(state_monitor)|menu:monitors
 󰂚  Benachrichtigungen: Stumm $(state_dnd)|menu:notify
 󰏘  Darstellung: r$(state_appr_radius) / $(state_appr_alpha)|menu:appearance
@@ -220,6 +316,7 @@ page_appearance() {
 󱓾  Deckkraft: $(state_appr_alpha)|menu:alpha
 󰛮  Schriftgröße: $(state_appr_size) %|menu:size
 󰛲  Schriftstärke: $(state_appr_weight)|menu:weight
+󰆧  Oberflächenstil: $(state_appr_style)|menu:surface
 󰏘  Farben aus Wallpaper neu erzeugen|colors-regen
 󰹑  GTK-Farben: $(state_gtk)|menu:gtk
 󰒲  Darstellung zurücksetzen|appr-reset
@@ -227,16 +324,48 @@ page_appearance() {
 EOF
 }
 
-page_theme() {
+page_surface() {
 	cat <<EOF
+󰆧  Klar (mattes Material-You)|surface-standard
+󰆧  Liquid Glass (glasiert, Glanzkanten)|surface-glass
+󰆧  Aurora (weiche Farbverläufe)|surface-aurora
+󰆧  Neon (leuchtende Akzentkanten)|surface-neon
+󰆧  Flach (deckend, ohne Effekte)|surface-flat
+󰁍  Zurück|menu:appearance
+EOF
+}
+
+page_theme() {
+	if state_theme_is_static; then
+		cat <<EOF
+󰸉  Farbschema: $(state_theme_label)|menu:theme-schemes
+󰸉  Dynamisches Wallpaper-Theme aktivieren|theme-dynamic
+󰒆  Zufälliges Farbschema|theme-random
+󰏘  Farben aus Wallpaper neu erzeugen|colors-regen
+󰒲  Theme zurücksetzen (dynamisch, Auto/Auto)|theme-reset
+󰁍  Zurück|back
+EOF
+	else
+		cat <<EOF
+󰸉  Farbschema: Dynamisch (Wallpaper)|menu:theme-schemes
 󰃠  Modus: $(state_theme_mode)|menu:theme-mode
 󰏘  Stil (global): $(state_theme_variant)|menu:theme-variant
 󰸉  Stil für dieses Wallpaper: $(state_theme_wall_pin)|menu:theme-wall
 󰒆  Zufälliges Farbschema|theme-random
 󰏘  Farben aus Wallpaper neu erzeugen|colors-regen
-󰒲  Theme zurücksetzen (alles Auto)|theme-reset
+󰒲  Theme zurücksetzen (dynamisch, Auto/Auto)|theme-reset
 󰁍  Zurück|back
 EOF
+	fi
+}
+
+page_theme_schemes() {
+	printf '%s\n' '󰸉  Wallpaper (dynamisch, Auto)|theme-scheme-dynamic/default/auto'
+	"$SCRIPTS/rice-theme" schemes 2>/dev/null | jq -r '.[] |
+		(if .mode == "light" then "☀" else "☾" end) as $icon |
+		"󰏘  " + $icon + " " + .label + " · " + (if .mode == "light" then "Hell" else "Dunkel" end)
+		+ "|theme-scheme-" + .key' 2>/dev/null || true
+	printf '%s\n' '󰁍  Zurück|menu:theme'
 }
 
 page_theme_mode() {
@@ -282,6 +411,7 @@ EOF
 
 page_bar() {
 	cat <<EOF
+󰕍  Leisten-Layout: $(state_bar_layout)|menu:layouts
 󰻠  CPU/GPU/RAM: $(state_bar stats)|bar-stats
 󰎆  Medien-Titel: $(state_bar media)|bar-media
 󰍜  Tray-Symbole: $(state_bar tray)|bar-tray
@@ -289,6 +419,17 @@ page_bar() {
 󰥔  12-Stunden-Uhr: $(state_bar clock12)|bar-clock12
 󰒲  Leiste zurücksetzen|bar-reset
 󰁍  Zurück|back
+EOF
+}
+
+page_layouts() {
+	cat <<EOF
+󰕍  Pillen (drei schwebende Karten)|layout-pillen
+󰕍  Dynamic Island (dunkle Kapsel in der Mitte)|layout-insel
+󰕍  Notch (angedockt oben mittig)|layout-notch
+󰕍  Leiste (durchgehend, volle Breite)|layout-leiste
+󰕍  Minimal (nur kleine Kapsel)|layout-minimal
+󰁍  Zurück|menu:bar
 EOF
 }
 
@@ -375,6 +516,9 @@ page_system() {
 	cat <<EOF
 󰑓  Konfiguration neu laden|config-reload
 󰒲  Leiste neu starten|bar-restart
+󰛃  Nachtmodus: $(state_night)|night-toggle
+󰏪  Nachtmodus-Temperatur …|night-menu
+󰖳  Gaming-Modus: $(state_game)|game-toggle
 󰐊  Aufnahme starten|record
 󰓛  Aufnahme stoppen|record-stop
 󰔚  Idle-Zeiten: $(state_idle)|idle-edit
@@ -406,6 +550,7 @@ render() {
 		main)      page_main ;;
 		wallpaper) page_wallpaper ;;
 		theme)     page_theme ;;
+		theme-schemes) page_theme_schemes ;;
 		theme-mode) page_theme_mode ;;
 		theme-variant) page_theme_variant ;;
 		theme-wall) page_theme_wall ;;
@@ -414,10 +559,12 @@ render() {
 		notify)    page_notify ;;
 		appearance) page_appearance ;;
 		bar)       page_bar ;;
+		layouts)   page_layouts ;;
 		radius)    page_radius ;;
 		alpha)     page_alpha ;;
 		size)      page_size ;;
 		weight)    page_weight ;;
+		surface)   page_surface ;;
 		system)    page_system ;;
 		session)   page_session ;;
 	esac

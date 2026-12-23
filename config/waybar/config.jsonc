@@ -1,4 +1,4 @@
-// BurnerLaptopRice · waybar (Stil: drei Pillen, oben)
+// BurnerLaptopRice · waybar (Layout/Maße/Module werden von rice-bar gerendert)
 {
     "layer": "bottom",
     "exclusive": true,
@@ -290,7 +290,7 @@
         },
         "scroll-step": 5.0,
         "on-click": "~/.local/share/burner-rice/config/hypr/scripts/volume.sh --toggle",
-        "on-click-right": "pavucontrol -t 3",
+        "on-click-right": "prlimit --stack=unlimited pwvucontrol",
         "on-scroll-up": "~/.local/share/burner-rice/config/hypr/scripts/volume.sh --inc",
         "on-scroll-down": "~/.local/share/burner-rice/config/hypr/scripts/volume.sh --dec",
         "tooltip-format": "{icon} {desc} | {volume}%",
@@ -302,7 +302,7 @@
         "format-source": "󰍬 {volume}%",
         "format-source-muted": "󰍭",
         "on-click": "~/.local/share/burner-rice/config/hypr/scripts/volume.sh --toggle-mic",
-        "on-click-right": "pavucontrol -t 4",
+        "on-click-right": "prlimit --stack=unlimited pwvucontrol",
         "on-scroll-up": "~/.local/share/burner-rice/config/hypr/scripts/volume.sh --mic-inc",
         "on-scroll-down": "~/.local/share/burner-rice/config/hypr/scripts/volume.sh --mic-dec",
         "tooltip-format": "{source_desc} | {source_volume}%",
@@ -313,6 +313,21 @@
         "exec": "~/.local/share/burner-rice/scripts/rice-power-profile bar",
         "interval": 2,
         "tooltip": false
+    },
+
+    "custom/night": {
+        "exec": "~/.local/share/burner-rice/scripts/rice-night bar",
+        "return-type": "json",
+        "interval": 3,
+        "on-click": "~/.local/share/burner-rice/scripts/rice-night toggle",
+        "on-click-right": "~/.local/share/burner-rice/scripts/rice-night menu"
+    },
+
+    "custom/game": {
+        "exec": "~/.local/share/burner-rice/scripts/rice-game bar",
+        "return-type": "json",
+        "interval": 3,
+        "on-click": "~/.local/share/burner-rice/scripts/rice-game toggle"
     },
 
     "custom/power": {

@@ -17,6 +17,7 @@ Hyprland 0.57+**.
 | **Farben** | komplett aus dem Wallpaper generiert (matugen, Material You / Dark) |
 | **Wallpaper** | `awww` (früher swww) mit Fade-Transition |
 | **Bar** | waybar, drei Pillen oben, Workspaces als Kanji (pro Monitor eigene Gruppe 1–5), CPU-/GPU-/RAM-Anzeige |
+| **Medienplayer** | `rice-player` (`SUPER + ALT + P`): Terminal-Fenster nur für den aktiven MPRIS-Player – Cover als farbiges ASCII-Raster, Titel, Artist, Album, Fortschrittsbalken und Equalizer komplett in Textzeichen; Leertaste Play/Pause, Pfeile spulen, `n`/`p` Titel, `Tab` Player, `q` beenden |
 | **System** | CPU- und RAM-Werte von waybar, GPU-Auslastung über `config/waybar/scripts/gpu.sh` (nvidia-smi) |
 | **Launcher** | rofi (drun + Fenster + Befehle), 1000 px, Wallpaper im Vorschaufenster |
 | **Bluetooth** | rofi-Menü (`SUPER + B`): verbinden, trennen, koppeln, entfernen |
@@ -32,9 +33,10 @@ Hyprland 0.57+**.
 | **Emoji** | Picker aus der Unicode-Datenbank (`SUPER + Period`), Auswahl in der Zwischenablage |
 | **Tastenkürzel** | durchsuchbare Übersicht der aktiven Binds (`SUPER + K`) |
 | **Monitore** | Anordnung im Fenster ändern (Monitore per Drag & Drop verschieben, Drehung, Skalierung, Ein/Aus – wirkt sofort), Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
-| **Einstellungen** | GTK-Fenster (`SUPER + SHIFT + G`): Seitenleiste mit Suche, Karten mit Schaltern und Reglern – Aussehen (Wallpaper-Bibliothek, Theme, Konto), Dynamic Island/Notch, Darstellung, Leiste, Quick Settings, Benachrichtigungen, Audio, Netzwerk, Bluetooth, Akku, Energie, Fenster, Workspaces, Maus & Touchpad, Tastatur & Tastenkürzel, Autostart, Sperre & Standby, Monitore, Backup & Restore, Systeminfo, Sprache, Plugins, Über, System, Sitzung |
-| **Darstellung** | Rundung, Deckkraft, Schriftgröße/-stärke der Leiste – `rice-appearance`, schreibt `waybar/style.css` aus `style.css.in` |
+| **Einstellungen** | GTK-Fenster (`SUPER + SHIFT + G`): Seitenleiste mit Suche, Karten mit Schaltern und Reglern – Aussehen (Wallpaper-Bibliothek, Theme, Konto), Leisten-Layout (Pillen, Dynamic Island, Notch, Leiste, Minimal), Darstellung, Leiste, Quick Settings, Benachrichtigungen, Audio, Netzwerk, Bluetooth, Akku, Energie, Fenster, Workspaces, Maus & Touchpad, Tastatur & Tastenkürzel, Autostart, Sperre & Standby, Monitore, Backup & Restore, Systeminfo, Sprache, Plugins, Über, System, Sitzung |
+| **Darstellung** | Rundung, Deckkraft, Schriftgröße/-stärke und Oberflächen-Stile (Klar, Liquid Glass, Aurora, Neon, Flach) – `rice-appearance`, schreibt `waybar/style.css` aus `style.css.in` plus Stil- und Layout-Overlay |
 | **Leiste** | Module einzeln an/aus (CPU/GPU/RAM, Medien, Tray, Glocke, 12-h-Uhr) – `rice-bar`, Zustand in `$STATE/bar.json` |
+| **Leisten-Layout** | Fünf Formen: Pillen, Dynamic Island, Notch, Leiste, Minimal – `rice-bar set layout <name>`, Overlay `config/waybar/layout-<name>.css.in`; kombinierbar mit allen Oberflächen-Stilen |
 | **Wächter** | `burner-monitor-guard` prüft alle 20 s, ob jeder Bildschirm noch ein Bild liefert, und baut eingefrorene Outputs automatisch neu auf |
 | **Selbsttest** | `rice-doctor` prüft Abhängigkeiten, Config, Dienste, Bildschirme, Wallpaper und Befehle; `--fix` repariert, was es reparieren kann (Dienste, eingefrorene Bildschirme, Wallpaper, Verlinkung) |
 | **Funktionstest** | `rice-smoke` testet die Werkzeuge einmal echt durch (Tastenkürzel, Emoji, Darstellung, Leiste, Energieprofil, Monitorprofile, Wallpaper, Sicherung, Update, kurze Testaufnahme); `--quick` lässt Aufnahme und Update aus |
@@ -52,7 +54,7 @@ Hyprland 0.57+**.
 Kopiert nach `~/.local/share/burner-rice`, legt die Befehle `rice-switch`,
 `rice-wall`, `rice-theme`, `rice-power`, `rice-kill`, `rice-waybar`, `rice-settings`,
 `rice-appearance`, `rice-bar`,
-`rice-bluetooth` und `rice-wifi` in `~/.local/bin` ab.
+`rice-bluetooth`, `rice-wifi` und `rice-player` in `~/.local/bin` ab.
 **Es wird nichts in `~/.config` überschrieben.**
 
 Benötigt: `waybar mako matugen awww rofi kitty hyprlock hypridle grim slurp
@@ -111,20 +113,39 @@ und per Import-Zeile eingebunden – `rice-switch main` entfernt beides wieder.
 Wallpaper-Quellen: `wallpapers/`, `~/Pictures/wallpapers`,
 `~/Pictures/Wallpapers/Wallhaven`.
 
-### Themes (Wallpaper-gebunden)
+### Themes (Wallpaper-gebunden und fertige Schemata)
 
-Das Farbschema folgt dem Wallpaper wie in der Hyprland-Rice: `rice-theme`
-steuert Modus (Auto/Hell/Dunkel) und Material-You-Stil und erzeugt die Palette
-mit matugen neu. Als Farbquelle dient die dominante Farbe des Wallpapers,
-damit Hintergrund und Akzente zum Gesamtbild passen. Im Einstellungsfenster unter *Aussehen* und im rofi-Menü unter
-*Theme* gibt es Swatches, Stil-Chips und einen Zufalls-Button.
+Wie in der Hyprland-Rice gibt es zwei Arten von Farbschemata:
+
+- **Dynamisch (Wallpaper):** `rice-theme` steuert Modus (Auto/Hell/Dunkel) und
+  Material-You-Stil und erzeugt die Palette mit matugen aus der dominanten
+  Farbe des Wallpapers neu – Hintergrund und Akzente passen zum Gesamtbild.
+  Ein Stil-Pin pro Wallpaper steht in `~/.local/state/burner-rice/variants.json`
+  und gewinnt über den globalen Stil.
+- **Fertige Schemata:** 30 komplette Paletten aus der Hyprland-Rice-Sammlung
+  (catppuccin, dracula, everforest, gruvbox, nord, rosepine, tokyonight,
+  synthwave, solarized, onedark, everblush, island, darkgreen, oldworld,
+  shadotheme u. a.), inklusive heller Varianten wie catppuccin latte,
+  rosepine dawn, everforest light, gruvbox light, island light und
+  darkgreen. Bei einem festen Schema bleibt die Palette beim Wallpaperwechsel
+  unverändert; die Farbdateien werden direkt aus der Schema-Datei gerendert.
+
+Im Einstellungsfenster unter *Aussehen → Theme* und im rofi-Menü unter *Theme*
+gibt es Suchfeld, klickbare Palettenkarten mit Swatches (☀ hell / ☾ dunkel),
+Stil-Chips für das dynamische Theme und einen Zufalls-Button. Die Wallhaven-Suche
+zeigt unten eine Live-Palette und die Stil-Chips für den ausgewählten Treffer
+(bei festem Schema ausgegraut).
 
 ```bash
-rice-theme status                    # aktueller Modus, Stil, Pin und aufgelöster Wert
-rice-theme set-mode auto|dark|light  # Hell/Dunkel automatisch oder fest
-rice-theme set-variant <stil>        # globaler Stil, z. B. vibrant
+rice-theme status                    # aktuelles Schema, Modus, Stil, Pin und aufgelöster Wert
+rice-theme schemes                   # alle fertigen Schemata als JSON (mit Vorschaufarben)
+rice-theme set-scheme catppuccin latte light  # fertiges Schema aktivieren
+rice-theme set-scheme dynamic        # zurück zum dynamischen Wallpaper-Theme (Auto)
+rice-theme set-mode auto|dark|light  # Hell/Dunkel/Auto (dynamisch)
+rice-theme set-variant <stil>        # globaler Stil (dynamisch), z. B. vibrant
 rice-theme set-wall-variant <stil> [bild]  # nur für dieses Wallpaper (auto löscht)
-rice-theme random                    # zufälliger Stil + Modus
+rice-theme random                    # zufälliges Farbschema (inkl. dynamisch)
+rice-theme reset                     # dynamisch, Auto/Auto
 rice-theme preview <bild> [stil] [modus]   # Vorschau-Palette als JSON
 ```
 
@@ -136,13 +157,69 @@ Stile (Anzeigename mit unverändertem Schlüssel für `rice-theme`):
 (`scheme-smart`); ein Pin pro Wallpaper steht in `~/.local/state/burner-rice/variants.json`
 und gewinnt über den globalen Stil.
 
-Unter **Aussehen → Oberflächenstil** schaltet **Liquid Glass** die Leiste und das
-Einstellungsfenster auf glasige, transluzente Karten mit Glanzkanten um
-(`rice-appearance set glass on`).
+Unter **Aussehen → Oberflächen-Stile** wählt man das Aussehen von Leiste und
+Einstellungsfenster (`rice-appearance set style <stil>`, ältere Aufrufe mit
+`set glass on|off` funktionieren weiter):
+
+| Stil | Schlüssel | Wirkung |
+| --- | --- | --- |
+| **Klar** | `standard` | Mattes Material-You mit klaren Kanten und weichem Licht von oben |
+| **Liquid Glass** | `glass` | Gerauchtes Glas mit feiner Lichtkante, kühler Transluzenz und einem Hauch Primärton |
+| **Aurora** | `aurora` | Weiche, mehrstufige Farbwäsche aus der Wallpaper-Palette (Primär, Sekundär, Tertiär) |
+| **Neon** | `neon` | Tiefes Obsidian-Schwarz mit präziser Leuchtkante und engem Akzentschein |
+| **Flach** | `flat` | Deckend, streng monochrom, ohne Schatten und Verläufe; aktive Workspaces invertiert |
+
 Auch die Wallhaven-Suche zeigt unten eine Live-Palette und die Stil-Chips für
 den ausgewählten Treffer.
 
+### Leisten-Layouts
+
+Unter **Leisten-Layout** (oder mit `rice-bar set layout <name>`) wählt man die
+Form der Waybar. Das Layout steht in `$STATE/bar.json`; `rice-bar` schreibt die
+Modullisten und Maße in `config/waybar/config.jsonc`, `rice-appearance` hängt
+das passende Overlay (`config/waybar/layout-<name>.css.in`) an `style.css` und
+Waybar startet neu. Die Oberflächen-Stile (Klar, Glas, Aurora, Neon, Flach)
+bleiben dabei kombinierbar.
+
+| Layout | Schlüssel | Aussehen |
+| --- | --- | --- |
+| **Pillen** | `pillen` | Standard: drei schwebende Karten – System links, Workspaces/Uhr mittig, Medien/Status rechts |
+| **Dynamic Island** | `insel` | Schwarze, schwebende Kapsel in der Mitte; seitliche Pillen bleiben erhalten |
+| **Notch** | `notch` | Oben angedockte dunkle Kerbe mittig (abgerundete Unterkanten); Workspaces, Uhr und Akku, sonst keine Pillen |
+| **Leiste** | `leiste` | Durchgehendes klassisches Panel über die volle Breite: Workspaces/System links, Uhr mittig, Status/Medien rechts |
+| **Minimal** | `minimal` | Nur eine kleine dunkle Kapsel mit Workspaces und Uhr |
+
+`rice-bar set layout pillen|insel|notch|leiste|minimal` (Aliase wie `island`,
+`bar`, `mini` werden akzeptiert) und `rice-bar reset` stellen das Standard-Layout
+wieder her. In den Einstellungen gibt es die Vorschau-Karten unter
+**Leisten-Layout**, im Rofi-Menü unter **Leiste → Leisten-Layout**.
+
 Das Standard-Wallpaper (`wallpapers/default.jpg`) ist das aus dem Video.
+
+## Medienplayer in Textzeichen
+
+`rice-player` ist eine eigene Terminal-App (`SUPER + ALT + P`, Fensterklasse
+`rice-player`) und zeigt nur den aktiven MPRIS-Player – ohne Bilder, nur aus
+Zeichen:
+
+- **Cover** als farbiges ASCII-Raster (aus dem Coverbild bzw. einer
+  prozeduralen Schallplatte, wenn kein Cover da ist)
+- **Titel, Künstler, Album** und Player-Name
+- **Fortschritt** als Blockleiste mit Achtelzeichen, Zeiten und Prozent;
+  bei Titeln ohne Länge (Streams/Video) als bewegter Balken
+- **Status + Equalizer** animiert in Textzeichen
+
+```bash
+rice-player                 # Live-Ansicht (Terminal)
+rice-player --once          # ein Bild als Text ausgeben
+rice-player --demo          # Demo-Titel ohne Player
+rice-player --player spotify  # bestimmten MPRIS-Player fest wählen
+```
+
+Tasten: `Leertaste` Play/Pause, `←`/`→` ±5 s, `n`/`p` Titel, `Tab` Player
+wechseln, `r` neu laden, `q`/`Esc` beenden. Cover werden unter
+`~/.cache/burner-rice/player/cover/` zwischengespeichert; Farben kommen aus
+`config/kitty/colors.conf` (Theme/Matugen).
 
 ## Wenn etwas klemmt
 
@@ -174,7 +251,7 @@ rofi/mako/hyprlock das Gegenstück.
 | `SUPER + Q` / `SUPER + Return` | Terminal (kitty) |
 | `SUPER + W` | Browser (zen) |
 | `SUPER + P` | Editor (kate) |
-| `SUPER + E` | Dateimanager (dolphin) |
+| `SUPER + E` | Dateimanager (nemo) |
 | `CTRL + ALT + V` | Audio-Einstellungen |
 | `SUPER + B` | Bluetooth-Menü |
 | `SUPER + ALT + N` | WLAN-Menü |
@@ -205,6 +282,7 @@ rofi/mako/hyprlock das Gegenstück.
 | `SUPER + S` | Scratchpad |
 | `SUPER + G` | Steam (Special) |
 | `SUPER + M` | Spotify (Special) |
+| `SUPER + ALT + P` | Medienplayer in Textzeichen (`rice-player`) |
 | `SUPER + D` | Discord (Special) |
 | `CTRL + SHIFT + Escape` | Systemmonitor (Special) |
 | `SUPER + ALT + S` | Fenster ins Scratchpad |
@@ -220,6 +298,8 @@ rofi/mako/hyprlock das Gegenstück.
 | `SUPER + SHIFT + W` | zufälliges Wallpaper |
 | `SUPER + ALT + W` | Wallhaven-Suche (`rice-wallhaven`): Vorschau, Doppelklick/Enter lädt + setzt, Rechtsklick/Shift+Enter lädt nur, Esc schließt |
 | `CTRL + SUPER + SHIFT + T` | zufälliges Farbschema (`rice-theme random`) |
+| `CTRL + SUPER + N` | Nachtmodus umschalten (`rice-night toggle`) |
+| `CTRL + SUPER + G` | Gaming-Modus umschalten (`rice-game toggle`) |
 | `CTRL + ALT + R` | Aufnahme an/aus |
 | `SUPER + ALT + R` | Aufnahme mit Ton |
 | `SUPER + SHIFT + ALT + R` | Aufnahme eines Bereichs mit Ton |
@@ -247,12 +327,13 @@ config/
   fastfetch/   config.jsonc – Arch-Logo + Systeminfos (aus matugen)
   mako/        config (Farben kommen aus colors.conf)
   matugen/     config + Templates für alle Farbdateien
-scripts/       rice-switch, rice-wall, rice-theme, rice-wallhaven(+wallhaven.py), rice-settings(-gui), rice-appearance, rice-bar,
+  themes/      schemes/<name>/<flavour>/<mode>.txt – fertige Farbschemata (Hyprland-Rice)
+scripts/       rice-switch, rice-wall, rice-theme(+render.py), rice-wallhaven(+wallhaven.py), rice-player, rice-settings(-gui), rice-appearance, rice-bar,
                rice-power, rice-kill, rice-doctor, rice-smoke, rice-update,
                rice-backup, rice-power-profile, rice-power-auto,
                rice-waybar, rice-bluetooth, rice-wifi, rice-toggle, rice-record,
                rice-emoji, rice-keybinds, rice-monitors, rice-monitor-guard,
-               rice-display-auto, rice-lockguard, rice-unlock
+               rice-display-auto, rice-lockguard, rice-unlock, rice-night, rice-game
 wallpapers/    default.jpg
 VERSION        Version der Rice (auch im Fenstertitel und im Selbsttest)
 CHANGELOG.md   Änderungen je Version

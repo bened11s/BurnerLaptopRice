@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """BurnerLaptopRice · Leiste
-Schaltet waybar-Module an/aus, ohne Kommentare in config.jsonc zu verlieren.
+Schaltet waybar-Module an/aus und wählt das Leisten-Layout (pillen, insel,
+notch, leiste, minimal), ohne Kommentare in config.jsonc zu verlieren.
 Zustand liegt in ~/.local/state/burner-rice/bar.json.
 """
 import json
@@ -21,11 +22,46 @@ DEFAULTS = {
     "notify": True,    # Glocke
     "power": True,     # Energieprofil
     "clock12": False,
+    "layout": "pillen",  # pillen, insel, notch, leiste, minimal
     "notch": True,
     "island_workspaces": True,
     "island_clock": True,
     "island_seconds": False,
     "workspace_count": 5,
+}
+
+LAYOUTS = ["pillen", "insel", "notch", "leiste", "minimal"]
+LAYOUT_ALIASES = {
+    "pillen": "pillen",
+    "pill": "pillen",
+    "pills": "pillen",
+    "default": "pillen",
+    "insel": "insel",
+    "island": "insel",
+    "dynamic-island": "insel",
+    "dynamic_island": "insel",
+    "notch": "notch",
+    "kerbe": "notch",
+    "leiste": "leiste",
+    "bar": "leiste",
+    "panel": "leiste",
+    "minimal": "minimal",
+    "mini": "minimal",
+}
+LAYOUT_LABELS = {
+    "pillen": "Pillen",
+    "insel": "Dynamic Island",
+    "notch": "Notch",
+    "leiste": "Leiste",
+    "minimal": "Minimal",
+}
+# Höhe, Modulabstand und Ränder der Waybar je Layout
+GEOMETRY = {
+    "pillen": {"height": 34, "spacing": 3, "margin-top": 3, "margin-left": 8, "margin-right": 8},
+    "insel": {"height": 38, "spacing": 6, "margin-top": 5, "margin-left": 8, "margin-right": 8},
+    "notch": {"height": 34, "spacing": 8, "margin-top": 0, "margin-left": 0, "margin-right": 0},
+    "leiste": {"height": 32, "spacing": 0, "margin-top": 0, "margin-left": 0, "margin-right": 0},
+    "minimal": {"height": 34, "spacing": 0, "margin-top": 3, "margin-left": 0, "margin-right": 0},
 }
 
 SEP = "custom/sep"
@@ -134,31 +170,82 @@ def save(data):
         fh.write("\n")
 
 
-def arrays(d):
-    """Layout wie die Notch der Haupt-Rice: Notch (Uhr + Workspaces) in der
-    Mitte, Tray/System links davon, Medien und Status rechts."""
-    left = []
-    if d["stats"]:
-        left += ["cpu", "custom/gpu", "memory", SEP]
-    if d["tray"]:
-        left += ["tray"]
+def normalize_layout(value):
+    key = str(value or "").strip().lower()
+    return LAYOUT_ALIASES.get(key)
+
+
+def center_modules(d, force=True):
     center = []
-    if d.get("notch", True):
+    if force or d.get("notch", True):
         if d.get("island_workspaces", True):
             center.append("hyprland/workspaces#kanji")
         if d.get("island_clock", True):
             if center:
                 center.append(SEP)
             center.append("clock")
+    return center
+
+
+def right_modules(d):
     right = []
     if d["media"]:
-        right += ["image#cover", "mpris", SEP]
-    right += ["network", "bluetooth"]
+        right += ["image#cover", "mpris"]
+    core = ["network", "bluetooth"]
     if d.get("power", True):
-        right += ["custom/power-profile"]
+        core.append("custom/power-profile")
+    core.append("custom/night")
+    core.append("custom/game")
     if d["notify"]:
-        right += ["custom/mako"]
-    right += ["battery", SEP, "group/audio", SEP, "custom/power"]
+        core.append("custom/mako")
+    core += ["battery", SEP, "group/audio", SEP, "custom/power"]
+    if right:
+        right.append(SEP)
+    right += core
+    return right
+
+
+def arrays(d):
+    """Liefert die Modullisten für das gewählte Leisten-Layout.
+    pillen/insel: drei schwebende Gruppen; notch/minimal: nur die Mitte;
+    leiste: durchgehend mit Workspaces + System links, Uhr mittig, Status rechts."""
+    layout = normalize_layout(d.get("layout")) or "pillen"
+    left = []
+    center = []
+    right = []
+
+    if layout == "leiste":
+        if d.get("island_workspaces", True):
+            left.append("hyprland/workspaces#kanji")
+        if d["stats"] or d["tray"]:
+            if left:
+                left.append(SEP)
+            if d["stats"]:
+                left += ["cpu", "custom/gpu", "memory"]
+            if d["tray"]:
+                if d["stats"]:
+                    left.append(SEP)
+                left.append("tray")
+        if d.get("island_clock", True):
+            center.append("clock")
+        right = right_modules(d)
+        return left, center, right
+
+    if layout in ("notch", "minimal"):
+        left = []
+        right = []
+        center = center_modules(d, force=True)
+        if layout == "notch":
+            center = (center + [SEP] if center else []) + ["battery"]
+        return left, center, right
+
+    # pillen und insel: Seitenkarten bleiben, Mitte (Notch/Insel) ist schaltbar.
+    if d["stats"]:
+        left += ["cpu", "custom/gpu", "memory", SEP]
+    if d["tray"]:
+        left += ["tray"]
+    center = center_modules(d, force=False)
+    right = right_modules(d)
     return left, center, right
 
 
@@ -169,10 +256,14 @@ def fmt(names):
 def render(d):
     with open(WAYBAR) as fh:
         text = fh.read()
+    layout = normalize_layout(d.get("layout")) or "pillen"
+    geom = GEOMETRY[layout]
     left, center, right = arrays(d)
     text = re.sub(r'"modules-left":\s*\[[^\]]*\]', f'"modules-left": {fmt(left)}', text, count=1)
     text = re.sub(r'"modules-center":\s*\[[^\]]*\]', f'"modules-center": {fmt(center)}', text, count=1)
     text = re.sub(r'"modules-right":\s*\[[^\]]*\]', f'"modules-right": {fmt(right)}', text, count=1)
+    for key, value in geom.items():
+        text = re.sub(rf'^(\s*"{key}":\s*)[^,\n]+', lambda m, v=value: m.group(1) + str(v), text, count=1, flags=re.MULTILINE)
     seconds = d.get("island_seconds", False)
     if d["clock12"]:
         clock = "󰥔 {:%I:%M:%S %p}" if seconds else "󰥔 {:%I:%M %p}"
@@ -190,18 +281,52 @@ def reload_bar():
         subprocess.run(["pkill", "-SIGUSR2", "waybar"], check=False)
 
 
+def render_appearance():
+    """style.css mit dem passenden Layout-Overlay neu erzeugen."""
+    script = os.path.join(RICE, "scripts", "rice-appearance")
+    if os.path.isfile(script):
+        subprocess.run([script, "render"], capture_output=True, text=True, check=False)
+
+
+def restart_bar():
+    """Config-Änderungen (Geometrie/Module) brauchen einen echten Waybar-Neustart."""
+    script = os.path.join(RICE, "scripts", "rice-waybar")
+    if os.path.isfile(script):
+        subprocess.run([script, "restart"], check=False)
+    elif subprocess.run(["pgrep", "-x", "waybar"], capture_output=True).returncode == 0:
+        subprocess.run(["pkill", "-x", "waybar"], check=False)
+
+
+def set_value(d, key, raw):
+    if key == "layout":
+        val = normalize_layout(raw)
+        if val is None:
+            sys.exit("layout muss einer von: " + ", ".join(LAYOUTS) + " sein")
+        return val
+    if key == "workspace_count":
+        try:
+            return max(1, min(10, int(raw)))
+        except ValueError:
+            sys.exit("workspace_count: Zahl 1-10 erwartet")
+    return str(raw).lower() in ("1", "on", "an", "true", "yes")
+
+
 def main():
     d = load()
     cmd = sys.argv[1] if len(sys.argv) > 1 else "render"
     if cmd == "render":
         render(d)
-        print("Leiste: " + ", ".join(k for k in ("stats", "media", "tray", "notify") if d[k]) or "Leiste: leer")
+        layout = normalize_layout(d.get("layout")) or "pillen"
+        active = ", ".join(k for k in ("stats", "media", "tray", "notify") if d[k])
+        print(f"Leiste: Layout {LAYOUT_LABELS[layout]}" + (f", {active}" if active else ""))
     elif cmd in ("get", "status"):
         print(json.dumps(d, indent=2))
     elif cmd == "toggle" and len(sys.argv) > 2:
         key = sys.argv[2]
         if key not in DEFAULTS:
             sys.exit(f"unbekannt: {key}")
+        if key == "layout":
+            sys.exit("layout erwartet einen Wert (set layout <name>)")
         if not isinstance(DEFAULTS[key], bool):
             sys.exit(f"{key} erwartet einen Wert")
         d[key] = not d[key]
@@ -212,20 +337,23 @@ def main():
         key, raw = sys.argv[2], sys.argv[3]
         if key not in DEFAULTS:
             sys.exit(f"unbekannt: {key}")
-        if key == "workspace_count":
-            try:
-                val = max(1, min(10, int(raw)))
-            except ValueError:
-                sys.exit("workspace_count: Zahl 1-10 erwartet")
-        else:
-            val = raw.lower() in ("1", "on", "an", "true", "yes")
+        val = set_value(d, key, raw)
         d[key] = val
         save(d)
+        if key == "layout":
+            render_appearance()
         render(d)
-        print(f"{key}: {val}")
+        if key == "layout":
+            restart_bar()
+        if key == "layout":
+            print(f"layout: {LAYOUT_LABELS[val]}")
+        else:
+            print(f"{key}: {val}")
     elif cmd == "reset":
         save(dict(DEFAULTS))
+        render_appearance()
         render(load())
+        restart_bar()
         print("Leiste zurückgesetzt")
     else:
         print(__doc__)

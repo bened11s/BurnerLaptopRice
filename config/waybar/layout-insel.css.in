@@ -1,0 +1,45 @@
+/* Layout: Dynamic Island – dunkle, schwebende Kapsel in der Mitte,
+ * seitliche Pillen bleiben vom gewählten Oberflächenstil unberührt. */
+
+.modules-center {
+    color: rgba(240, 244, 250, 0.72);
+    background-color: #08090c;
+    background-image: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.10) 0%,
+        rgba(255, 255, 255, 0.02) 36%,
+        rgba(0, 0, 0, 0.30) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 4px 18px;
+    box-shadow:
+        0 10px 28px rgba(0, 0, 0, 0.48),
+        0 0 18px alpha(@primary, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+}
+
+.modules-center #clock {
+    color: #f8fafc;
+    text-shadow: none;
+}
+
+.modules-center #clock:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.modules-center #workspaces button {
+    color: rgba(236, 241, 250, 0.62);
+    text-shadow: none;
+}
+
+.modules-center #workspaces button:hover {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.14);
+    background-image: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.16),
+        rgba(255, 255, 255, 0.04)
+    );
+}
