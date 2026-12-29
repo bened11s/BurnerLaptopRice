@@ -52,6 +52,25 @@ else
 fi
 if [ -f "$STATE/active" ]; then say_ok "Umschaltung: BurnerLaptopRice aktiv (Flagdatei)"
 else say_warn "Umschaltung: Haupt-Rice aktiv"; fi
+if grep -q 'hl.dsp.dpms' "$RICE_DIR/config/hypr/hypridle.conf" 2>/dev/null \
+	&& ! grep -Eq 'hyprctl dispatch dpms (on|off)' "$RICE_DIR/config/hypr/hypridle.conf" 2>/dev/null; then
+	say_ok "hypridle: Lua-DPMS-Befehle"
+else
+	say_bad "hypridle.conf nutzt veraltete DPMS-Befehle (hyprctl dispatch dpms)"
+fi
+if [ -f "$STATE/idle.conf" ]; then
+	if grep -q 'hl.dsp.dpms' "$STATE/idle.conf" 2>/dev/null \
+		&& ! grep -Eq 'hyprctl dispatch dpms (on|off)' "$STATE/idle.conf" 2>/dev/null; then
+		say_ok "eigene Idle-Konfiguration: Lua-DPMS-Befehle"
+	else
+		say_warn "idle.conf nutzt veraltete DPMS-Befehle (Einstellungen → Sperre & Standby speichern)"
+	fi
+fi
+if grep -q 'hyprctl eval' "$RICE_DIR/scripts/rice-settings-gui" 2>/dev/null; then
+	say_ok "Einstellungen: Runtime-Optionen per hl.config"
+else
+	say_warn "Einstellungen nutzen kein hyprctl eval"
+fi
 say_ok "Keybinds geladen: $(hyprctl -j binds 2>/dev/null | jq 'length')"
 
 section "Dienste"

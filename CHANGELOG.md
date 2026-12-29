@@ -1,5 +1,39 @@
 # Änderungen
 
+## v1.8.0
+
+- **Leisten-Feinheiten** (`rice-bar`): Höhe, Abstand oben, Seitenabstand und
+  Modulabstand lassen sich jetzt unabhängig vom Layout einstellen
+  (`bar.json`: `height`, `margin_top`, `margin_side`, `spacing`; `auto`
+  überlässt den Wert weiter dem gewählten Layout). Neues `rice-bar geometry`
+  liefert die effektiven Maße als JSON, `rice-bar reset-geometry` stellt die
+  Layout-Standardwerte wieder her. Im Einstellungsfenster unter **Leiste →
+  Feinheiten** mit Reglern, im Rofi-Menü unter **Leiste → Feinheiten** und in
+  der Doku beschrieben.
+- **Darstellungs-Presets** (`rice-appearance preset <name>`): Klar, Glas,
+  Aurora, Neon, Flach und Kompakt setzen Oberflächenstil, Rundung, Deckkraft,
+  Schriftgröße und Schriftstärke in einem Schritt (Schriftfamilie bleibt
+  erhalten). `rice-appearance presets` listet sie als JSON; Auswahl im
+  Einstellungsfenster unter **Darstellung** und im Rofi-Menü unter
+  **Darstellung → Darstellungs-Presets**.
+- **Quick Settings**: Nachtmodus-Temperatur (3500/4000/4500/5000 K) direkt
+  wählbar; die Auswahl schaltet den Nachtmodus ein. Außerdem zeigen die
+  Regler unter **Darstellung** und **Leiste** jetzt live ihren Wert und
+  entprellt gespeichert, statt bei jedem Pixel einen Befehl zu starten.
+- **Fixes**: `rice-game` ist jetzt idempotent – ein wiederholtes `on`/`off`
+  überschreibt den gespeicherten Vorzustand nicht mehr und `off` im
+  ausgeschalteten Zustand setzt kein Energieprofil; `start_auto` startet die
+  Energie-Automatik nicht doppelt. `rice-night` respektiert `XDG_STATE_HOME`,
+  prüft Temperaturen auch bei `on` und liefert klare Fehlermeldungen.
+  `rice-appearance` validiert die Wertebereiche für Deckkraft, Schriftgröße
+  und Schriftstärke strenger.
+- **Selbsttests**: `rice-smoke --quick` prüft jetzt zusätzlich
+  Darstellungs-Presets, Leisten-Geometrie, die Demo-Ausgabe des Medienplayers
+  sowie Nacht- und Gaming-Modus im Trockentest mit temporärem State;
+  `rice-doctor` prüft, dass `hypridle.conf` und eine eigene `idle.conf` die
+  Lua-DPMS-Befehle nutzen und die Einstellungen `hl.config` per `hyprctl eval`
+  anwenden.
+
 ## v1.7.0
 
 - **Hyprland-0.57-Lua-Fixes**: Das Einstellungsfenster setzt Runtime-Optionen

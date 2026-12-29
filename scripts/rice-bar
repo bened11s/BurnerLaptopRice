@@ -28,9 +28,21 @@ DEFAULTS = {
     "island_clock": True,
     "island_seconds": False,
     "workspace_count": 5,
+    # Feinheiten: 0/-1 = automatisch aus dem Layout (GEOMETRY)
+    "height": 0,
+    "spacing": -1,
+    "margin_top": -1,
+    "margin_side": -1,
 }
 
 LAYOUTS = ["pillen", "insel", "notch", "leiste", "minimal"]
+# Schlüssel -> (Minimum, Maximum, Automatikwert)
+GEOMETRY_KEYS = {
+    "height": (24, 64, 0),
+    "spacing": (0, 20, -1),
+    "margin_top": (0, 24, -1),
+    "margin_side": (0, 48, -1),
+}
 LAYOUT_ALIASES = {
     "pillen": "pillen",
     "pill": "pillen",
@@ -253,11 +265,34 @@ def fmt(names):
     return "[" + ", ".join(f'"{n}"' for n in names) + "]"
 
 
+def effective_geometry(d):
+    """Layout-Maße mit den Feinheiten-Überschreibungen aus bar.json."""
+    layout = normalize_layout(d.get("layout")) or "pillen"
+    geom = dict(GEOMETRY[layout])
+    try:
+        height = int(d.get("height", 0))
+        spacing = int(d.get("spacing", -1))
+        margin_top = int(d.get("margin_top", -1))
+        margin_side = int(d.get("margin_side", -1))
+    except (TypeError, ValueError):
+        return geom
+    if 24 <= height <= 64:
+        geom["height"] = height
+    if 0 <= spacing <= 20:
+        geom["spacing"] = spacing
+    if 0 <= margin_top <= 24:
+        geom["margin-top"] = margin_top
+    if 0 <= margin_side <= 48:
+        geom["margin-left"] = margin_side
+        geom["margin-right"] = margin_side
+    return geom
+
+
 def render(d):
     with open(WAYBAR) as fh:
         text = fh.read()
     layout = normalize_layout(d.get("layout")) or "pillen"
-    geom = GEOMETRY[layout]
+    geom = effective_geometry(d)
     left, center, right = arrays(d)
     text = re.sub(r'"modules-left":\s*\[[^\]]*\]', f'"modules-left": {fmt(left)}', text, count=1)
     text = re.sub(r'"modules-center":\s*\[[^\]]*\]', f'"modules-center": {fmt(center)}', text, count=1)
@@ -297,6 +332,24 @@ def restart_bar():
         subprocess.run(["pkill", "-x", "waybar"], check=False)
 
 
+def set_geometry_value(key, raw):
+    lo, hi, auto = GEOMETRY_KEYS[key]
+    text = str(raw).strip().lower()
+    if text in ("auto", "automatisch", "", "default"):
+        return auto
+    try:
+        val = int(text)
+    except ValueError:
+        sys.exit(f"{key}: Zahl {lo}-{hi} oder auto erwartet")
+    if val == auto:
+        return auto
+    if key == "height" and val == 0:
+        return auto
+    if not (lo <= val <= hi):
+        sys.exit(f"{key}: {lo}-{hi} oder auto erwartet")
+    return val
+
+
 def set_value(d, key, raw):
     if key == "layout":
         val = normalize_layout(raw)
@@ -308,6 +361,8 @@ def set_value(d, key, raw):
             return max(1, min(10, int(raw)))
         except ValueError:
             sys.exit("workspace_count: Zahl 1-10 erwartet")
+    if key in GEOMETRY_KEYS:
+        return set_geometry_value(key, raw)
     return str(raw).lower() in ("1", "on", "an", "true", "yes")
 
 
@@ -321,12 +376,28 @@ def main():
         print(f"Leiste: Layout {LAYOUT_LABELS[layout]}" + (f", {active}" if active else ""))
     elif cmd in ("get", "status"):
         print(json.dumps(d, indent=2))
+    elif cmd == "geometry":
+        layout = normalize_layout(d.get("layout")) or "pillen"
+        auto = {
+            "height": int(d.get("height", 0)) == 0,
+            "spacing": int(d.get("spacing", -1)) < 0,
+            "margin_top": int(d.get("margin_top", -1)) < 0,
+            "margin_side": int(d.get("margin_side", -1)) < 0,
+        }
+        print(json.dumps({
+            "layout": layout,
+            "label": LAYOUT_LABELS[layout],
+            "geometry": effective_geometry(d),
+            "auto": auto,
+        }, indent=2))
     elif cmd == "toggle" and len(sys.argv) > 2:
         key = sys.argv[2]
         if key not in DEFAULTS:
             sys.exit(f"unbekannt: {key}")
         if key == "layout":
             sys.exit("layout erwartet einen Wert (set layout <name>)")
+        if key in GEOMETRY_KEYS:
+            sys.exit(f"{key} erwartet einen Wert (set {key} <wert>)")
         if not isinstance(DEFAULTS[key], bool):
             sys.exit(f"{key} erwartet einen Wert")
         d[key] = not d[key]
@@ -345,10 +416,21 @@ def main():
         render(d)
         if key == "layout":
             restart_bar()
+        elif key in GEOMETRY_KEYS:
+            restart_bar()
         if key == "layout":
             print(f"layout: {LAYOUT_LABELS[val]}")
+        elif key in GEOMETRY_KEYS:
+            print(f"{key}: {'auto' if val == GEOMETRY_KEYS[key][2] else val}")
         else:
             print(f"{key}: {val}")
+    elif cmd == "reset-geometry":
+        for key, (_lo, _hi, auto) in GEOMETRY_KEYS.items():
+            d[key] = auto
+        save(d)
+        render(d)
+        restart_bar()
+        print("Leisten-Feinheiten zurückgesetzt")
     elif cmd == "reset":
         save(dict(DEFAULTS))
         render_appearance()

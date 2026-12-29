@@ -34,12 +34,12 @@ Hyprland 0.57+**.
 | **Tastenkürzel** | durchsuchbare Übersicht der aktiven Binds (`SUPER + K`) |
 | **Monitore** | Anordnung im Fenster ändern (Monitore per Drag & Drop verschieben, Drehung, Skalierung, Ein/Aus – wirkt sofort), Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
 | **Einstellungen** | GTK-Fenster (`SUPER + SHIFT + G`): Seitenleiste mit Suche, Karten mit Schaltern und Reglern – Aussehen (Wallpaper-Bibliothek, Theme, Konto), Leisten-Layout (Pillen, Dynamic Island, Notch, Leiste, Minimal), Darstellung, Leiste, Quick Settings, Benachrichtigungen, Audio, Netzwerk, Bluetooth, Akku, Energie, Fenster, Workspaces, Maus & Touchpad, Tastatur & Tastenkürzel, Autostart, Sperre & Standby, Monitore, Backup & Restore, Systeminfo, Sprache, Plugins, Über, System, Sitzung |
-| **Darstellung** | Rundung, Deckkraft, Schriftgröße/-stärke und Oberflächen-Stile (Klar, Liquid Glass, Aurora, Neon, Flach) – `rice-appearance`, schreibt `waybar/style.css` aus `style.css.in` plus Stil- und Layout-Overlay |
-| **Leiste** | Module einzeln an/aus (CPU/GPU/RAM, Medien, Tray, Glocke, 12-h-Uhr) – `rice-bar`, Zustand in `$STATE/bar.json` |
-| **Leisten-Layout** | Fünf Formen: Pillen, Dynamic Island, Notch, Leiste, Minimal – `rice-bar set layout <name>`, Overlay `config/waybar/layout-<name>.css.in`; kombinierbar mit allen Oberflächen-Stilen |
+| **Darstellung** | Rundung, Deckkraft, Schriftgröße/-stärke, Oberflächen-Stile (Klar, Liquid Glass, Aurora, Neon, Flach) und Presets (Klar, Glas, Aurora, Neon, Flach, Kompakt) – `rice-appearance`, schreibt `waybar/style.css` aus `style.css.in` plus Stil- und Layout-Overlay |
+| **Leiste** | Module einzeln an/aus (CPU/GPU/RAM, Medien, Tray, Glocke, 12-h-Uhr) und Feinheiten (Höhe, Abstand oben, Seitenabstand, Modulabstand) – `rice-bar`, Zustand in `$STATE/bar.json` |
+| **Leisten-Layout** | Fünf Formen: Pillen, Dynamic Island, Notch, Leiste, Minimal – `rice-bar set layout <name>`, Overlay `config/waybar/layout-<name>.css.in`; kombinierbar mit allen Oberflächen-Stilen und Feinheiten |
 | **Wächter** | `burner-monitor-guard` prüft alle 20 s, ob jeder Bildschirm noch ein Bild liefert, und baut eingefrorene Outputs automatisch neu auf |
 | **Selbsttest** | `rice-doctor` prüft Abhängigkeiten, Config, Dienste, Bildschirme, Wallpaper und Befehle; `--fix` repariert, was es reparieren kann (Dienste, eingefrorene Bildschirme, Wallpaper, Verlinkung) |
-| **Funktionstest** | `rice-smoke` testet die Werkzeuge einmal echt durch (Tastenkürzel, Emoji, Darstellung, Leiste, Energieprofil, Monitorprofile, Wallpaper, Sicherung, Update, kurze Testaufnahme); `--quick` lässt Aufnahme und Update aus |
+| **Funktionstest** | `rice-smoke` testet die Werkzeuge einmal echt durch (Tastenkürzel, Emoji, Darstellung/Presets, Leiste/Geometrie, Medienplayer, Nacht-/Gaming-Modus im Trockentest, Energieprofil, Monitorprofile, Wallpaper, Sicherung, Update, kurze Testaufnahme); `--quick` lässt Aufnahme und Update aus |
 | **Update** | `rice-update` sichert vorher automatisch, holt Änderungen aus dem Repo, installiert sie, lädt die Rice neu und prüft sie; `--check` fragt nur nach |
 | **Energie** | Automatisch per `rice-power-auto` (Dienst `burner-power-auto`): **Netz → Auslastung** (`performance`), **Akku → Stromsparen** (`power-saver`, CPU-Boost aus). Das Profil-Symbol in der Leiste (`rice-power-profile`) erscheint nur im Akkubetrieb. Wo `power-profiles-daemon` kein Performance anbietet, regelt der Fallback CPU-Governor und Boost direkt; Controller-/Funk-Akkus werden dabei nicht als Laptop-Akku gewertet |
 | **Bildschirme** | `rice-display-auto` schaltet das Laptop-Panel aus, sobald ein externer Monitor (Dock, HDMI, DP, DVI) verbunden ist, und sofort wieder an, wenn keiner mehr da ist |
@@ -172,6 +172,25 @@ Einstellungsfenster (`rice-appearance set style <stil>`, ältere Aufrufe mit
 
 ![Oberflächen-Stile](docs/oberflaechen.png)
 
+Unter **Darstellung → Presets** (oder `rice-appearance preset <name>`) setzt
+ein Klick den passenden Stil mit Rundung, Deckkraft und Schrift zusammen:
+
+| Preset | Schlüssel | Werte |
+| --- | --- | --- |
+| **Klar** | `klar` | Standard, Rundung 20, Deckkraft 0,88, Schrift 96 % / 500 |
+| **Glas** | `glas` | Liquid Glass, Rundung 24, Deckkraft 0,62 |
+| **Aurora** | `aurora` | Aurora, Rundung 22, Deckkraft 0,82 |
+| **Neon** | `neon` | Neon, Rundung 12, Deckkraft 0,88 |
+| **Flach** | `flach` | Flach, Rundung 8, Deckkraft 1,0 |
+| **Kompakt** | `kompakt` | Klar, Rundung 12, Deckkraft 0,94, Schrift 92 % |
+
+```bash
+rice-appearance presets          # Presets als JSON (Key, Label, Werte)
+rice-appearance preset glas      # Stil + Maße in einem Schritt
+```
+
+![Darstellung](docs/darstellung.jpg)
+
 Auch die Wallhaven-Suche zeigt unten eine Live-Palette und die Stil-Chips für
 den ausgewählten Treffer.
 
@@ -198,6 +217,23 @@ bleiben dabei kombinierbar.
 `bar`, `mini` werden akzeptiert) und `rice-bar reset` stellen das Standard-Layout
 wieder her. In den Einstellungen gibt es die Vorschau-Karten unter
 **Leisten-Layout**, im Rofi-Menü unter **Leiste → Leisten-Layout**.
+
+Die Maße der Leiste lassen sich unabhängig vom Layout justieren:
+
+```bash
+rice-bar set height auto|24-64       # Leistenhöhe in Pixeln
+rice-bar set margin_top auto|0-24    # Abstand zum oberen Bildschirmrand
+rice-bar set margin_side auto|0-48   # Abstand links und rechts
+rice-bar set spacing auto|0-20       # Abstand zwischen Modulen
+rice-bar geometry                    # effektive Maße + Auto-Flags als JSON
+rice-bar reset-geometry              # zurück auf die Layout-Standardwerte
+```
+
+`auto` (bzw. `0` bei `height`, `-1` in `bar.json`) überlässt den Wert wieder
+dem Layout. Im Einstellungsfenster sitzen die Regler unter **Leiste →
+Feinheiten**, im Rofi-Menü unter **Leiste → Feinheiten**.
+
+![Leiste](docs/leiste.jpg)
 
 Das Standard-Wallpaper (`wallpapers/default.jpg`) ist das aus dem Video.
 

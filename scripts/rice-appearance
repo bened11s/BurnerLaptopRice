@@ -7,6 +7,7 @@
 # Stile: standard (Klar), glass (Liquid Glass), aurora (Aurora),
 #        neon (Neon), flat (Flach)
 # Layouts: pillen (Standard), insel, notch, leiste, minimal
+# Presets: klar, glas, aurora, neon, flach, kompakt
 set -euo pipefail
 
 RICE_DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
@@ -109,9 +110,11 @@ set_val() {
 		return 0
 		;;
 	radius) [[ $val =~ ^[0-9]+$ ]] && ((val <= 40)) || { echo "radius 0-40" >&2; return 1; } ;;
-	alpha) [[ $val =~ ^[0-9]*\.?[0-9]+$ ]] || { echo "alpha 0.2-1.0" >&2; return 1; } ;;
-	weight) [[ $val =~ ^[0-9]+$ ]] || { echo "weight 300-800" >&2; return 1; } ;;
-	size) [[ $val =~ ^[0-9]+$ ]] || { echo "size 80-120" >&2; return 1; } ;;
+	alpha)
+		[[ $val =~ ^[0-9]*\.?[0-9]+$ ]] && awk -v v="$val" 'BEGIN{exit !(v >= 0.2 && v <= 1.0)}' \
+			|| { echo "alpha 0.2-1.0" >&2; return 1; } ;;
+	weight) [[ $val =~ ^[0-9]+$ ]] && ((val >= 300 && val <= 800)) || { echo "weight 300-800" >&2; return 1; } ;;
+	size) [[ $val =~ ^[0-9]+$ ]] && ((val >= 80 && val <= 120)) || { echo "size 80-120" >&2; return 1; } ;;
 	font) : ;;
 	*) echo "unbekannt: $key" >&2; return 1 ;;
 	esac
@@ -160,8 +163,47 @@ render() {
 	echo "Darstellung: radius ${radius}px, Deckkraft ${alpha}, Schrift ${size}% / ${weight}, Oberflächenstil: $(style_label "$style"), Layout: $(layout_label "$layout")"
 }
 
+presets_json() {
+	cat <<'EOF'
+[
+  {"key": "klar", "label": "Klar", "description": "Material-You, ausgewogen – Rundung 20, Deckkraft 0,88", "values": {"style": "standard", "radius": 20, "alpha": 0.88, "size": 96, "weight": 500}},
+  {"key": "glas", "label": "Glas", "description": "Liquid Glass, luftig – Rundung 24, Deckkraft 0,62", "values": {"style": "glass", "radius": 24, "alpha": 0.62, "size": 96, "weight": 500}},
+  {"key": "aurora", "label": "Aurora", "description": "Weiche Farbwäsche – Rundung 22, Deckkraft 0,82", "values": {"style": "aurora", "radius": 22, "alpha": 0.82, "size": 96, "weight": 500}},
+  {"key": "neon", "label": "Neon", "description": "Obsidian mit Leuchtkante – Rundung 12, Deckkraft 0,88", "values": {"style": "neon", "radius": 12, "alpha": 0.88, "size": 96, "weight": 500}},
+  {"key": "flach", "label": "Flach", "description": "Monochrom ohne Effekte – Rundung 8, Deckkraft 1,0", "values": {"style": "flat", "radius": 8, "alpha": 1.0, "size": 96, "weight": 500}},
+  {"key": "kompakt", "label": "Kompakt", "description": "Engere Karten, kleinere Schrift – Rundung 12, Schrift 92 %", "values": {"style": "standard", "radius": 12, "alpha": 0.94, "size": 92, "weight": 500}}
+]
+EOF
+}
+
+apply_preset() {
+	local name=$1 style radius alpha size weight
+	case "$name" in
+	klar) style=standard; radius=20; alpha=0.88; size=96; weight=500 ;;
+	glas) style=glass; radius=24; alpha=0.62; size=96; weight=500 ;;
+	aurora) style=aurora; radius=22; alpha=0.82; size=96; weight=500 ;;
+	neon) style=neon; radius=12; alpha=0.88; size=96; weight=500 ;;
+	flach) style=flat; radius=8; alpha=1.0; size=96; weight=500 ;;
+	kompakt) style=standard; radius=12; alpha=0.94; size=92; weight=500 ;;
+	*)
+		echo "preset muss einer von: klar glas aurora neon flach kompakt sein" >&2
+		return 1
+		;;
+	esac
+	local tmp glass=false
+	[ "$style" = glass ] && glass=true
+	tmp=$(mktemp)
+	jq --arg style "$style" --argjson glass "$glass" --argjson radius "$radius" \
+		--argjson alpha "$alpha" --argjson size "$size" --argjson weight "$weight" \
+		'.style = $style | .glass = $glass | .radius = $radius | .alpha = $alpha | .size = $size | .weight = $weight' \
+		"$CFG" >"$tmp" && mv "$tmp" "$CFG"
+	render
+}
+
 case ${1:-render} in
 render) render ;;
+presets) presets_json ;;
+preset) apply_preset "${2:?preset}" ;;
 get)
 	case "${2:-}" in
 	style) effective_style ;;
@@ -188,5 +230,5 @@ reset)
 EOF
 	render
 	;;
-*) sed -n '2,4p' "$0" ;;
+*) sed -n '2,13p' "$0" ;;
 esac

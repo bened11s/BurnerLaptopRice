@@ -278,6 +278,7 @@ run_action() {
 		appr-weight-500)  "$SCRIPTS/rice-appearance" set weight 500 ;;
 		appr-weight-700)  "$SCRIPTS/rice-appearance" set weight 700 ;;
 		surface-*)        "$SCRIPTS/rice-appearance" set style "${1#surface-}" ;;
+		preset-*)         "$SCRIPTS/rice-appearance" preset "${1#preset-}" >/dev/null && notify "Darstellungs-Preset: ${1#preset-}" ;;
 		appr-reset)       "$SCRIPTS/rice-appearance" reset && notify "Darstellung zurückgesetzt" ;;
 		bar-stats)        "$SCRIPTS/rice-bar" toggle stats ;;
 		bar-media)        "$SCRIPTS/rice-bar" toggle media ;;
@@ -285,6 +286,13 @@ run_action() {
 		bar-notify)       "$SCRIPTS/rice-bar" toggle notify ;;
 		bar-clock12)      "$SCRIPTS/rice-bar" toggle clock12 ;;
 		layout-*)         "$SCRIPTS/rice-bar" set layout "${1#layout-}" ;;
+		bar-geo-reset)    "$SCRIPTS/rice-bar" reset-geometry && notify "Leisten-Feinheiten zurückgesetzt" ;;
+		bar-geo-*)
+			raw="${1#bar-geo-}"
+			key="${raw%%-*}"
+			val="${raw#*-}"
+			"$SCRIPTS/rice-bar" set "$key" "$val" >/dev/null && notify "Leiste: $key $val"
+			;;
 		bar-reset)        "$SCRIPTS/rice-bar" reset && notify "Leiste zurückgesetzt" ;;
 		lock)             hyprlock -c "$CONF/hyprlock.conf" ;;
 		night-toggle)     "$SCRIPTS/rice-night" toggle ;;
@@ -317,6 +325,7 @@ page_appearance() {
 󰛮  Schriftgröße: $(state_appr_size) %|menu:size
 󰛲  Schriftstärke: $(state_appr_weight)|menu:weight
 󰆧  Oberflächenstil: $(state_appr_style)|menu:surface
+󰏗  Darstellungs-Presets …|menu:presets
 󰏘  Farben aus Wallpaper neu erzeugen|colors-regen
 󰹑  GTK-Farben: $(state_gtk)|menu:gtk
 󰒲  Darstellung zurücksetzen|appr-reset
@@ -331,6 +340,18 @@ page_surface() {
 󰆧  Aurora (weiche Farbverläufe)|surface-aurora
 󰆧  Neon (leuchtende Akzentkanten)|surface-neon
 󰆧  Flach (deckend, ohne Effekte)|surface-flat
+󰁍  Zurück|menu:appearance
+EOF
+}
+
+page_presets() {
+	cat <<EOF
+󰏗  Klar (Material-You, ausgewogen)|preset-klar
+󰏗  Glas (Liquid Glass, luftig)|preset-glas
+󰏗  Aurora (weiche Farbwäsche)|preset-aurora
+󰏗  Neon (Obsidian mit Leuchtkante)|preset-neon
+󰏗  Flach (monochrom, ohne Effekte)|preset-flach
+󰏗  Kompakt (engere Karten, kleinere Schrift)|preset-kompakt
 󰁍  Zurück|menu:appearance
 EOF
 }
@@ -417,8 +438,32 @@ page_bar() {
 󰍜  Tray-Symbole: $(state_bar tray)|bar-tray
 󰂚  Glocke: $(state_bar notify)|bar-notify
 󰥔  12-Stunden-Uhr: $(state_bar clock12)|bar-clock12
+󰏗  Feinheiten (Höhe, Abstände) …|menu:bar-fein
 󰒲  Leiste zurücksetzen|bar-reset
 󰁍  Zurück|back
+EOF
+}
+
+page_bar_fein() {
+	cat <<EOF
+󰏗  Höhe automatisch|bar-geo-height-auto
+󰏗  Höhe 30 px|bar-geo-height-30
+󰏗  Höhe 34 px|bar-geo-height-34
+󰏗  Höhe 38 px|bar-geo-height-38
+󰏗  Abstand oben automatisch|bar-geo-margin_top-auto
+󰏗  Abstand oben 0 px|bar-geo-margin_top-0
+󰏗  Abstand oben 3 px|bar-geo-margin_top-3
+󰏗  Abstand oben 6 px|bar-geo-margin_top-6
+󰏗  Seitenabstand automatisch|bar-geo-margin_side-auto
+󰏗  Seitenabstand 8 px|bar-geo-margin_side-8
+󰏗  Seitenabstand 12 px|bar-geo-margin_side-12
+󰏗  Seitenabstand 16 px|bar-geo-margin_side-16
+󰏗  Modulabstand automatisch|bar-geo-spacing-auto
+󰏗  Modulabstand 0 px|bar-geo-spacing-0
+󰏗  Modulabstand 3 px|bar-geo-spacing-3
+󰏗  Modulabstand 6 px|bar-geo-spacing-6
+󰏗  Feinheiten zurücksetzen|bar-geo-reset
+󰁍  Zurück|menu:bar
 EOF
 }
 
@@ -558,7 +603,9 @@ render() {
 		monitors)  page_monitors ;;
 		notify)    page_notify ;;
 		appearance) page_appearance ;;
+		presets)   page_presets ;;
 		bar)       page_bar ;;
+		bar-fein)  page_bar_fein ;;
 		layouts)   page_layouts ;;
 		radius)    page_radius ;;
 		alpha)     page_alpha ;;

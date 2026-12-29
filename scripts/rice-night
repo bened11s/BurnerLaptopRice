@@ -19,7 +19,7 @@
 # ===========================================================================
 set -uo pipefail
 
-STATE="$HOME/.local/state/burner-rice"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/burner-rice"
 STATE_FILE="$STATE/night.json"
 PID_FILE="${XDG_RUNTIME_DIR:-/tmp}/cinder-night.pid"
 HYPRSUNSET="${HYPRSUNSET:-hyprsunset}"
@@ -55,6 +55,11 @@ stop_filter() {
 		return
 	fi
 	pkill -x "$HYPRSUNSET" 2>/dev/null || true
+	# Kurz warten, damit das Gamma sicher neutral ist, bevor der Aufruf endet.
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		pgrep -x "$HYPRSUNSET" >/dev/null 2>&1 || break
+		sleep 0.05
+	done
 	rm -f "$PID_FILE"
 }
 
@@ -84,9 +89,23 @@ apply_off() {
 	save_state false "$(state_temp "$(load_state)")"
 }
 
+validate_temp() {
+	case "$1" in
+	*[!0-9]* | "")
+		log "rice-night: Temperatur als Zahl in Kelvin, z. B. 4000" >&2
+		return 1
+		;;
+	esac
+	if [ "$1" -lt 1000 ] || [ "$1" -gt 10000 ]; then
+		log "rice-night: Temperatur 1000–10000 K erwartet" >&2
+		return 1
+	fi
+}
+
 case "${1:-}" in
 on)
 	temp="${2:-$(state_temp "$(load_state)")}"
+	validate_temp "$temp" || exit 2
 	apply_on "$temp"
 	;;
 off)
@@ -101,13 +120,7 @@ toggle)
 	;;
 set)
 	temp="${2:-$DEFAULT_TEMP}"
-	case "$temp" in
-	*[!0-9]*) log "rice-night: Temperatur als Zahl in Kelvin, z. B. 4000" >&2; exit 2 ;;
-	esac
-	if [ "$temp" -lt 1000 ] || [ "$temp" -gt 10000 ]; then
-		log "rice-night: Temperatur 1000–10000 K erwartet" >&2
-		exit 2
-	fi
+	validate_temp "$temp" || exit 2
 	apply_on "$temp"
 	;;
 status)

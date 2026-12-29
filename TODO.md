@@ -1,6 +1,6 @@
 # TODO
 
-Stand: 29.12.2026 · BurnerLaptopRice v1.7.0
+Stand: 30.12.2026 · BurnerLaptopRice v1.8.0
 
 ## Offen
 
@@ -21,6 +21,23 @@ Stand: 29.12.2026 · BurnerLaptopRice v1.7.0
 - **Alltagstest**: Aufnahme, Emoji-Picker, Monitor-Profile, Update-Weg
   (`rice-update`) und Bluetooth nach längerer Wiedergabe.
 
+## Erledigt (30.12.)
+
+- v1.8.0: Leisten-Feinheiten (`height`, `margin_top`, `margin_side`,
+  `spacing` in `rice-bar`, Regler im Einstellungsfenster, Rofi-Menü,
+  `geometry`/`reset-geometry`), Darstellungs-Presets (`rice-appearance preset
+  klar|glas|aurora|neon|flach|kompakt`, GUI + Rofi), Nachtmodus-Temperatur in
+  den Quick Settings, entprellte Regler, strengere Werteprüfung in
+  `rice-appearance`.
+- Fixes: `rice-game` idempotent (kein Überschreiben des Vorzustands, kein
+  Profilwechsel bei `off` im ausgeschalteten Zustand, kein doppelter
+  Automatik-Start), `rice-night` mit `XDG_STATE_HOME` und Temperaturprüfung
+  auch bei `on`, klare Fehlermeldung bei fehlender `power-profile`.
+- Tests: `rice-smoke --quick` prüft Presets, Leisten-Geometrie,
+  Medienplayer-Demo sowie Nacht-/Gaming-Trockentest; `rice-doctor` prüft
+  Lua-DPMS in `hypridle.conf`/`idle.conf` und `hyprctl eval` im
+  Einstellungsfenster.
+
 ## Erledigt (29.12.)
 
 - v1.7.0: Nachtmodus (`rice-night`), Gaming-Modus (`rice-game`), fünf
@@ -32,7 +49,7 @@ Stand: 29.12.2026 · BurnerLaptopRice v1.7.0
 
 - Sperrbildschirm: Szenario gezielt nachstellen, sobald ein Testrechner oder
   eine Wegwerf-Session verfügbar ist.
-- Optional: weitere Darstellungs-Presets, mehr Leisten-Feinheiten.
+- Optional: weitere Presets/Leisten-Details nach Geschmack.
 
 ## Erledigt (13.–14.12.)
 

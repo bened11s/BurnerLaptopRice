@@ -37,8 +37,10 @@ load_state() {
 state_on()   { jq -r '.on // false'  <<<"$1"; }
 
 current_profile() {
-	local p
-	p=$(tr -d '[:space:]' <"$STATE_DIR/power-profile" 2>/dev/null)
+	local p=""
+	if [ -r "$STATE_DIR/power-profile" ]; then
+		p=$(tr -d '[:space:]' <"$STATE_DIR/power-profile" 2>/dev/null)
+	fi
 	case "$p" in
 		performance|balanced|power-saver) echo "$p" ;;
 		*) echo "balanced" ;;
@@ -56,9 +58,12 @@ stop_auto() {
 
 start_auto() {
 	if [ -n "$DRY" ]; then log "[dry-run] Energie-Automatik starten"; return 0; fi
-	systemd-run --user --unit=burner-power-auto --collect --quiet \
-		--property=Restart=always --property=RestartSec=3 "$AUTO" \
-		|| nohup "$AUTO" >"$STATE_DIR/power-auto.log" 2>&1 &
+	if auto_on; then return 0; fi
+	if ! systemd-run --user --unit=burner-power-auto --collect --quiet \
+		--property=Restart=always --property=RestartSec=3 "$AUTO"; then
+		# Kein doppelter Prozess, falls die Unit inzwischen doch läuft.
+		auto_on || nohup "$AUTO" >"$STATE_DIR/power-auto.log" 2>&1 &
+	fi
 }
 
 save_state() {
@@ -69,6 +74,10 @@ save_state() {
 }
 
 game_on() {
+	if [ "$(state_on "$(load_state)")" = true ]; then
+		log "Gaming-Modus ist bereits an"
+		return 0
+	fi
 	local prev_profile prev_dnd auto_was_active
 	prev_profile=$(current_profile)
 	prev_dnd=false; dnd_on && prev_dnd=true
@@ -89,6 +98,10 @@ game_on() {
 }
 
 game_off() {
+	if [ "$(state_on "$(load_state)")" != true ]; then
+		log "Gaming-Modus ist bereits aus"
+		return 0
+	fi
 	local prev_profile prev_dnd auto_was_active
 	prev_profile=$(jq -r '.prev_profile // "balanced"' <<<"$(load_state)")
 	prev_dnd=$(jq -r '.prev_dnd // false'   <<<"$(load_state)")

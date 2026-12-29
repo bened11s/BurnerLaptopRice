@@ -4,7 +4,8 @@
 #
 #  Anders als rice-doctor (Dienste, Konfiguration, Installation) testet
 #  rice-smoke die Werkzeuge einmal echt durch: Tastenkürzel-Liste, Emoji-Cache,
-#  Darstellung, Leiste, Energieprofil, Monitor-Profile, Sicherung, Update-Weg
+#  Darstellung/Presets, Leiste/Geometrie, Medienplayer, Nacht-/Gaming-Modus
+#  (Trockentest), Energieprofil, Monitor-Profile, Sicherung, Update-Weg
 #  und eine kurze Testaufnahme (wird danach gelöscht).
 #
 #    rice-smoke            alles prüfen
@@ -49,9 +50,55 @@ else
 	bad "style.css konnte nicht gerendert werden"
 fi
 
-# Leiste / Module
+# Leiste / Module / Feinheiten
 s=$("$SCRIPTS/rice-bar" get stats 2>/dev/null | jq -r 'if has("stats") then .stats|tostring else empty end' 2>/dev/null)
 if [ "$s" = "true" ] || [ "$s" = "false" ]; then pass "Leisten-Einstellungen lesbar (stats=$s)"; else bad "rice-bar get stats fehlgeschlagen"; fi
+geo=$("$SCRIPTS/rice-bar" geometry 2>/dev/null)
+h=$(jq -r '.geometry.height // empty' <<<"$geo" 2>/dev/null)
+if [[ "$h" =~ ^[0-9]+$ ]]; then pass "Leisten-Geometrie lesbar (Höhe ${h}px)"; else bad "rice-bar geometry fehlgeschlagen"; fi
+
+# Darstellungs-Presets
+n=$("$SCRIPTS/rice-appearance" presets 2>/dev/null | jq 'length' 2>/dev/null || echo 0)
+if [ "${n:-0}" -ge 5 ]; then pass "Darstellungs-Presets ($n)"; else bad "rice-appearance presets fehlgeschlagen ($n)"; fi
+
+# Medienplayer (Demo, nur Textausgabe)
+if timeout 10 "$SCRIPTS/rice-player" --demo --once --width 56 --height 18 2>/dev/null | grep -q '[^[:space:]]'; then
+	pass "Medienplayer (Demo-Ausgabe)"
+else
+	bad "rice-player --demo --once fehlgeschlagen"
+fi
+
+# Nachtmodus + Gaming-Modus im Trockentest (eigener temporärer State)
+tmps=$(mktemp -d)
+n=$(XDG_STATE_HOME="$tmps" RICE_NIGHT_DRY_RUN=1 "$SCRIPTS/rice-night" on 3800 2>/dev/null
+	XDG_STATE_HOME="$tmps" RICE_NIGHT_DRY_RUN=1 "$SCRIPTS/rice-night" status 2>/dev/null)
+b=$(XDG_STATE_HOME="$tmps" RICE_NIGHT_DRY_RUN=1 "$SCRIPTS/rice-night" bar 2>/dev/null | jq -r '.alt // empty' 2>/dev/null)
+if [ "$n" = "an 3800K" ] && [ "$b" = "on" ]; then
+	pass "Nachtmodus (Trockentest: Zustand, Leistenmodul)"
+else
+	bad "Nachtmodus-Trockentest fehlgeschlagen (status='$n', bar='$b')"
+fi
+if XDG_STATE_HOME="$tmps" RICE_NIGHT_DRY_RUN=1 "$SCRIPTS/rice-night" set 500 >/dev/null 2>&1; then
+	bad "Nachtmodus akzeptiert 500 K"
+else
+	pass "Nachtmodus prüft Temperaturbereich"
+fi
+XDG_STATE_HOME="$tmps" RICE_NIGHT_DRY_RUN=1 "$SCRIPTS/rice-night" off >/dev/null 2>&1
+rm -rf "$tmps"
+
+tmps=$(mktemp -d)
+offlog=$(XDG_STATE_HOME="$tmps" RICE_GAME_DRY_RUN=1 "$SCRIPTS/rice-game" off 2>&1 >/dev/null)
+XDG_STATE_HOME="$tmps" RICE_GAME_DRY_RUN=1 "$SCRIPTS/rice-game" on >/dev/null 2>&1
+on=$(jq -r '.on' "$tmps/burner-rice/game.json" 2>/dev/null)
+b=$(XDG_STATE_HOME="$tmps" RICE_GAME_DRY_RUN=1 "$SCRIPTS/rice-game" bar 2>/dev/null | jq -r '.alt // empty' 2>/dev/null)
+XDG_STATE_HOME="$tmps" RICE_GAME_DRY_RUN=1 "$SCRIPTS/rice-game" off >/dev/null 2>&1
+off=$(jq -r '.on' "$tmps/burner-rice/game.json" 2>/dev/null)
+if [ "$on" = "true" ] && [ "$b" = "on" ] && [ "$off" = "false" ] && ! grep -q 'rice-power-profile set' <<<"$offlog"; then
+	pass "Gaming-Modus (Trockentest: an/aus, aus ohne Seiteneffekt)"
+else
+	bad "Gaming-Modus-Trockentest fehlgeschlagen (on=$on, bar=$b, off=$off)"
+fi
+rm -rf "$tmps"
 
 # Energieprofil
 p=$("$SCRIPTS/rice-power-profile" get 2>/dev/null)

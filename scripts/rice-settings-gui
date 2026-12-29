@@ -52,6 +52,10 @@ BAR_DEFAULT = {
     "island_clock": True,
     "island_seconds": False,
     "workspace_count": 5,
+    "height": 0,
+    "spacing": -1,
+    "margin_top": -1,
+    "margin_side": -1,
 }
 
 FALLBACK = {
@@ -1551,8 +1555,8 @@ def layout_picker(active: str, on_pick, palette: dict | None = None) -> Gtk.Box:
 PAGES = [
     ("aussehen", "Aussehen", "Wallpaper, Theme, Farben, Konto", "preferences-desktop-wallpaper"),
     ("island", "Leisten-Layout", "Pillen, Dynamic Island, Notch, Leiste, Minimal", "preferences-desktop-notification-symbolic"),
-    ("darstellung", "Darstellung", "Rundung, Deckkraft, Schrift", "applications-graphics-symbolic"),
-    ("leiste", "Leiste", "Module und Uhrzeit", "monitor-symbolic"),
+    ("darstellung", "Darstellung", "Presets, Stil, Schrift", "applications-graphics-symbolic"),
+    ("leiste", "Leiste", "Module, Feinheiten, Uhrzeit", "monitor-symbolic"),
     ("quick", "Quick Settings", "Schnellzugriffe", "emblem-system-symbolic"),
     ("benachrichtigungen", "Benachrichtigungen", "Stumm, Verlauf", "notifications-symbolic"),
     ("audio", "Audio", "Ausgabe, Mikrofon, App-Lautstärke", "audio-volume-high-symbolic"),
@@ -2330,26 +2334,16 @@ class SettingsWindow(Gtk.ApplicationWindow):
         size = float(self.appearance.get("size", 96))
 
         def save(key, value):
-            cmd = f"{script('rice-appearance')} set {key} {value}"
-            run(cmd)
+            run(f"{script('rice-appearance')} set {key} {value}")
 
-        radius_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 40, 1)
-        radius_scale.set_value(radius)
+        radius_scale = self._ui_scale(radius, 0, 40, 1, lambda v: save("radius", int(v)))
         radius_scale.set_draw_value(True)
-        radius_scale.set_size_request(200, -1)
-        radius_scale.connect("value-changed", lambda s: save("radius", int(s.get_value())))
-
-        alpha_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 40, 100, 1)
-        alpha_scale.set_value(round(alpha * 100))
-        alpha_scale.set_draw_value(False)
-        alpha_scale.set_size_request(200, -1)
-        alpha_scale.connect("value-changed", lambda s: save("alpha", round(s.get_value() / 100, 2)))
-
-        size_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 88, 110, 1)
-        size_scale.set_value(size)
+        alpha_scale = self._ui_scale(round(alpha * 100), 40, 100, 1,
+                                     lambda v: save("alpha", round(v / 100, 2)))
+        alpha_scale.set_draw_value(True)
+        alpha_scale.set_tooltip_text("Deckkraft der Leisten-Karten (40–100 %)")
+        size_scale = self._ui_scale(size, 80, 120, 1, lambda v: save("size", int(v)))
         size_scale.set_draw_value(True)
-        size_scale.set_size_request(200, -1)
-        size_scale.connect("value-changed", lambda s: save("size", int(s.get_value())))
 
         weight = Gtk.DropDown.new_from_strings(["400 · normal", "500 · medium", "700 · fett"])
         current_weight = int(self.appearance.get("weight", 500))
@@ -2359,23 +2353,56 @@ class SettingsWindow(Gtk.ApplicationWindow):
             lambda w, _p: save("weight", [400, 500, 700][w.get_selected()]),
         )
 
+        # Darstellungs-Presets: Stil, Rundung, Deckkraft und Schrift in einem Klick
+        try:
+            raw_presets = json.loads(out(f"{script('rice-appearance')} presets")) or []
+        except (TypeError, ValueError):
+            raw_presets = []
+        presets = [p for p in raw_presets if isinstance(p, dict) and p.get("key")] if isinstance(raw_presets, list) else []
+        active_preset = None
+        for p in presets:
+            vals = p.get("values", {})
+            if (surface_style(self.appearance) == vals.get("style")
+                    and int(self.appearance.get("radius", 20)) == int(vals.get("radius", -1))
+                    and abs(float(self.appearance.get("alpha", 0.88)) - float(vals.get("alpha", -1))) < 0.005
+                    and int(self.appearance.get("size", 96)) == int(vals.get("size", -1))
+                    and int(self.appearance.get("weight", 500)) == int(vals.get("weight", -1))):
+                active_preset = p["key"]
+                break
+
+        def pick_preset(key, label):
+            self.action(
+                f"{script('rice-appearance')} preset {shq(key)}",
+                f"Darstellungs-Preset: {label}",
+                refresh=True,
+            )
+
+        preset_options = [(str(p["key"]), str(p.get("label", p["key"]))) for p in presets]
+        preset_row = (
+            chip_row("Preset wählen", "Ein Klick setzt Oberflächenstil, Rundung, Deckkraft und Schriftgröße zusammen",
+                     preset_options, active_preset, pick_preset)
+            if preset_options else card_row("Preset wählen", "Keine Presets verfügbar", None)
+        )
+
         return page_body(
             text_label("Darstellung", "page-title"),
+            group("Presets"),
+            card(preset_row),
             group("Karten"),
             card(
-                card_row("Rundung", "Ecken der Leisten-Karten und Menüs", radius_scale),
-                card_row("Deckkraft", "0,4 bis 1,0 – wie durchsichtig die Karten sind", alpha_scale),
+                card_row("Rundung", "Ecken der Leisten-Karten und Menüs (0–40 px)", radius_scale),
+                card_row("Deckkraft in Prozent", "40 bis 100 – wie durchsichtig die Karten sind", alpha_scale),
             ),
             group("Schrift"),
             card(
-                card_row("Größe in Prozent", "Schriftgröße der Leiste", size_scale),
+                card_row("Größe in Prozent", "Schriftgröße der Leiste (80–120 %)", size_scale),
                 card_row("Schriftstärke", "Dicke der Leisten-Schrift", weight),
                 card_row("Schriftfamilie", self.appearance.get("font", "Noto Sans"), None),
             ),
             card(
                 card_row(
                     "Zurücksetzen",
-                    "Rundung 20, Deckkraft 1,0, Schrift 96 % / 500",
+                    "Rundung 20, Deckkraft 0,88, Schrift 96 % / 500",
                     pill("Zurücksetzen", lambda: self.action(f"{script('rice-appearance')} reset", "Darstellung zurückgesetzt")),
                 )
             ),
@@ -2405,11 +2432,41 @@ class SettingsWindow(Gtk.ApplicationWindow):
             ),
         )
 
+        # Layoutabhängige Maße als Ausgangspunkt für die Feinheiten-Regler
+        try:
+            geo_info = json.loads(out(f"{script('rice-bar')} geometry"))
+            geom = geo_info.get("geometry", {})
+        except (TypeError, ValueError):
+            geom = {}
+        if not isinstance(geom, dict):
+            geom = {}
+
+        def tune(key, value):
+            run(f"{script('rice-bar')} set {key} {int(value)}")
+
+        height_scale = self._ui_scale(geom.get("height", 34), 24, 56, 1,
+                                      lambda v: tune("height", v), delay=200)
+        height_scale.set_draw_value(True)
+        top_scale = self._ui_scale(geom.get("margin-top", 3), 0, 24, 1,
+                                   lambda v: tune("margin_top", v), delay=200)
+        top_scale.set_draw_value(True)
+        side_scale = self._ui_scale(geom.get("margin-left", 8), 0, 48, 1,
+                                    lambda v: tune("margin_side", v), delay=200)
+        side_scale.set_draw_value(True)
+        spacing_scale = self._ui_scale(geom.get("spacing", 3), 0, 16, 1,
+                                       lambda v: tune("spacing", v), delay=200)
+        spacing_scale.set_draw_value(True)
+        fein_reset = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        fein_reset.append(pill(
+            "Feinheiten zurücksetzen",
+            lambda: self.action(f"{script('rice-bar')} reset-geometry", "Leisten-Feinheiten zurückgesetzt"),
+        ))
+
         return page_body(
             text_label("Leiste", "page-title"),
             text_label("Module der Waybar. Die Form der Leiste (Pillen, Dynamic Island, Notch, "
                        "Leiste, Minimal) wählst du unter Leisten-Layout; hier schaltest du die "
-                       "Bestandteile.", "row-sub"),
+                       "Bestandteile und justierst Maße.", "row-sub"),
             group("Links"),
             card(
                 toggle("stats", "Systemwerte", "CPU, GPU und RAM anzeigen"),
@@ -2427,10 +2484,20 @@ class SettingsWindow(Gtk.ApplicationWindow):
                 toggle("notify", "Glocke", "Benachrichtigungs-Symbol"),
                 card_row("Netz, Bluetooth, Akku, Audio", "Immer sichtbar", None),
             ),
+            group("Feinheiten"),
+            card(
+                card_row("Höhe", "Leistenhöhe in Pixeln (24–56). Der Startwert kommt aus dem Layout.", height_scale),
+                card_row("Abstand oben", "Abstand zum oberen Bildschirmrand (0–24 px)", top_scale),
+                card_row("Seitenabstand", "Abstand links und rechts (0–48 px)", side_scale),
+                card_row("Modulabstand", "Abstand zwischen den Modulen (0–16 px)", spacing_scale),
+            ),
+            card(
+                card_row("Layout-Standard", "Setzt Höhe, Abstände und Modulabstand auf die Werte des gewählten Layouts zurück", fein_reset),
+            ),
             card(
                 card_row(
                     "Zurücksetzen",
-                    "Alle Module wieder einschalten",
+                    "Alle Module und Feinheiten wieder auf Standard",
                     pill("Zurücksetzen", lambda: self.action(f"{script('rice-bar')} reset", "Leiste zurückgesetzt")),
                 )
             ),
@@ -3245,6 +3312,9 @@ class SettingsWindow(Gtk.ApplicationWindow):
         def pick_mode(value, label):
             self.action(f"{script('rice-theme')} set-mode {value}", f"Theme: {label}")
 
+        def pick_night_temp(value, label):
+            self.action(f"{script('rice-night')} set {value}", f"Nachtmodus: {label}", refresh=True)
+
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         actions.append(pill("Screenshot", lambda: self.action(
             f"{RICE}/config/hypr/scripts/screenshot.sh region", "Screenshot-Overlay geöffnet", refresh=False)))
@@ -3263,6 +3333,14 @@ class SettingsWindow(Gtk.ApplicationWindow):
                 card_row("Nachtmodus", "Blaulichtfilter (Farbtemperatur)", night_sw),
                 card_row("Gaming-Modus", "Leistung + Benachrichtigungen stumm", game_sw),
             ),
+            group("Nachtmodus"),
+            card(chip_row(
+                "Farbtemperatur",
+                "Kelvin – die Auswahl schaltet den Nachtmodus ein (niedriger = wärmer)",
+                [("3500", "3500 K"), ("4000", "4000 K"), ("4500", "4500 K"), ("5000", "5000 K")],
+                str(int(night.get("temp", 4000) or 4000)),
+                pick_night_temp,
+            )),
             group("Theme"),
             chip_row("Modus", "Farbschema des Systems", [("auto", "Auto"), ("dark", "Dunkel"), ("light", "Hell")],
                      theme.get("mode", "auto"), pick_mode),
