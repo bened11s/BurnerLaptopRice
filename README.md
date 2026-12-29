@@ -53,8 +53,9 @@ Hyprland 0.57+**.
 
 Kopiert nach `~/.local/share/burner-rice`, legt die Befehle `rice-switch`,
 `rice-wall`, `rice-theme`, `rice-power`, `rice-kill`, `rice-waybar`, `rice-settings`,
-`rice-appearance`, `rice-bar`,
-`rice-bluetooth`, `rice-wifi` und `rice-player` in `~/.local/bin` ab.
+`rice-appearance`, `rice-bar`, `rice-player`, `rice-wallhaven`, `rice-night`,
+`rice-game`, `rice-doctor`, `rice-smoke`, `rice-update`, `rice-backup`,
+`rice-monitors`, `rice-bluetooth`, `rice-wifi` u. a. in `~/.local/bin` ab.
 **Es wird nichts in `~/.config` überschrieben.**
 
 Benötigt: `waybar mako matugen awww rofi kitty hyprlock hypridle grim slurp
@@ -169,6 +170,8 @@ Einstellungsfenster (`rice-appearance set style <stil>`, ältere Aufrufe mit
 | **Neon** | `neon` | Tiefes Obsidian-Schwarz mit präziser Leuchtkante und engem Akzentschein |
 | **Flach** | `flat` | Deckend, streng monochrom, ohne Schatten und Verläufe; aktive Workspaces invertiert |
 
+![Oberflächen-Stile](docs/oberflaechen.png)
+
 Auch die Wallhaven-Suche zeigt unten eine Live-Palette und die Stil-Chips für
 den ausgewählten Treffer.
 
@@ -189,6 +192,8 @@ bleiben dabei kombinierbar.
 | **Leiste** | `leiste` | Durchgehendes klassisches Panel über die volle Breite: Workspaces/System links, Uhr mittig, Status/Medien rechts |
 | **Minimal** | `minimal` | Nur eine kleine dunkle Kapsel mit Workspaces und Uhr |
 
+![Leisten-Layouts](docs/layouts.png)
+
 `rice-bar set layout pillen|insel|notch|leiste|minimal` (Aliase wie `island`,
 `bar`, `mini` werden akzeptiert) und `rice-bar reset` stellen das Standard-Layout
 wieder her. In den Einstellungen gibt es die Vorschau-Karten unter
@@ -201,6 +206,8 @@ Das Standard-Wallpaper (`wallpapers/default.jpg`) ist das aus dem Video.
 `rice-player` ist eine eigene Terminal-App (`SUPER + ALT + P`, Fensterklasse
 `rice-player`) und zeigt nur den aktiven MPRIS-Player – ohne Bilder, nur aus
 Zeichen:
+
+![Medienplayer](docs/player.png)
 
 - **Cover** als farbiges ASCII-Raster (aus dem Coverbild bzw. einer
   prozeduralen Schallplatte, wenn kein Cover da ist)

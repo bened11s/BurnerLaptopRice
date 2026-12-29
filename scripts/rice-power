@@ -9,7 +9,7 @@ choice=$(printf '%s\n' "  Sperren" "  Abmelden" "  Standby" "  Neustart" "  Auss
 
 case "$choice" in
 *Sperren) pidof hyprlock || hyprlock -c "$RICE_DIR/config/hypr/hyprlock.conf" ;;
-*Abmelden) hyprctl dispatch exit ;;
+*Abmelden) hyprctl dispatch 'hl.dsp.exit()' ;;
 *Standby) systemctl suspend ;;
 *Neustart) systemctl reboot ;;
 *Ausschalten) systemctl poweroff ;;

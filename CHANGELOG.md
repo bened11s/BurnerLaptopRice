@@ -1,7 +1,14 @@
 # Änderungen
 
-## Unveröffentlicht
+## v1.7.0
 
+- **Hyprland-0.57-Lua-Fixes**: Das Einstellungsfenster setzt Runtime-Optionen
+  jetzt per `hyprctl eval 'hl.config({...})'` statt über das unter Lua
+  entfernte `hyprctl keyword` (Fenster, Arbeitsbereiche, Maus & Touchpad,
+  Tastatur, Sprache); Änderungen warten auf ihren Abschluss, damit schnelle
+  Klicks nicht überholt werden. `hypridle` (Repo und von den Einstellungen
+  erzeugte `idle.conf`) nutzt `hl.dsp.dpms`, `rice-power` meldet sich mit
+  `hl.dsp.exit` ab – damit funktionieren DPMS und Abmelden wieder.
 - **Einstellungsfenster (UX/Barrierefreiheit)**: sichtbare Fokus-Ringe auf allen
   interaktiven Elementen (Buttons, Schalter, Auswahlfelder, Suchfeld,
   Navigationsliste) für die Tastaturbedienung; kleine Beschriftungen

@@ -3448,7 +3448,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
         layout = str(option_value("general:layout", "dwindle"))
         def pick(v, l):
             set_option("general:layout", v)
-            self.action(f"hyprctl keyword general:layout {v}", f"Layout: {l}", refresh=True)
+            self.action("true", f"Layout: {l}", refresh=True)
         return page_body(
             text_label("Fenster", "page-title"),
             group("Abstände & Rahmen"),
@@ -3592,7 +3592,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
         binds = read_json("custom-binds.json", [])
         def pick_layout(v, l):
             set_option("input:kb_layout", v)
-            self.action(f"hyprctl keyword input:kb_layout {v}", f"Tastaturlayout: {l}", refresh=True)
+            self.action("true", f"Tastaturlayout: {l}", refresh=True)
         def remove_bind(idx):
             b = read_json("custom-binds.json", [])
             if 0 <= idx < len(b):
@@ -3882,7 +3882,7 @@ class SettingsWindow(Gtk.ApplicationWindow):
         layout = str(option_value("input:kb_layout", "de")).strip() or "de"
         def pick_layout(v, l):
             set_option("input:kb_layout", v)
-            self.action(f"hyprctl keyword input:kb_layout {v}", f"Tastaturlayout: {l}", refresh=True)
+            self.action("true", f"Tastaturlayout: {l}", refresh=True)
         return page_body(
             text_label("Sprache", "page-title"),
             group("Sprache"),
@@ -4107,13 +4107,28 @@ def option_value(key, default):
     return default if val is None else val
 
 
+def config_tree(key, value):
+    """Setzt einen Hyprland-Key (z. B. decoration:blur:enabled) als
+    verschachtelte Lua-Tabelle für hl.config({...})."""
+    cfg = {}
+    parts = str(key).split(":")
+    cur = cfg
+    for part in parts[:-1]:
+        cur = cur.setdefault(part, {})
+    cur[parts[-1]] = value
+    return cfg
+
+
 def set_option(key, value):
     ov = read_json("overrides.json", OVERRIDES_DEF)
     vals = ov.setdefault("values", {})
     vals[key] = value
     write_json("overrides.json", ov)
     sync_overrides()
-    run(f"hyprctl keyword {shq(key)} {shq(hypr_val(value))}")
+    # Hyprland 0.57 mit Lua-Config kennt kein "hyprctl keyword" mehr.
+    expr = "hl.config(" + lua_value(config_tree(key, value)) + ")"
+    # Synchron, damit schnell aufeinanderfolgende Änderungen nicht überholen.
+    run(f"hyprctl eval {shq(expr)}", wait=True)
 
 
 def plugin_on(name):
@@ -4153,15 +4168,16 @@ def write_idle(data):
         "general {",
         "    lock_cmd = pidof hyprlock || hyprlock -c ~/.local/share/burner-rice/config/hypr/hyprlock.conf",
         "    before_sleep_cmd = loginctl lock-session",
-        "    after_sleep_cmd = hyprctl dispatch dpms on",
+        "    after_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'",
         "}",
         "",
     ]
     if lock > 0:
         lines += ["listener {", f"    timeout = {lock}", "    on-timeout = loginctl lock-session", "}", ""]
     if dpms > 0:
-        lines += ["listener {", f"    timeout = {dpms}", "    on-timeout = hyprctl dispatch dpms off",
-                  "    on-resume = hyprctl dispatch dpms on", "}", ""]
+        lines += ["listener {", f"    timeout = {dpms}",
+                  "    on-timeout = hyprctl dispatch 'hl.dsp.dpms({action = \"off\"})'",
+                  "    on-resume = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'", "}", ""]
     if dim > 0:
         lines += ["listener {", f"    timeout = {dim}", "    on-timeout = brightnessctl -s set 10",
                   "    on-resume = brightnessctl -r", "}", ""]

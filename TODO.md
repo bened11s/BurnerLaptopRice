@@ -1,6 +1,6 @@
 # TODO
 
-Stand: 14.12.2026 · BurnerLaptopRice v1.3.0
+Stand: 29.12.2026 · BurnerLaptopRice v1.7.0
 
 ## Offen
 
@@ -21,7 +21,14 @@ Stand: 14.12.2026 · BurnerLaptopRice v1.3.0
 - **Alltagstest**: Aufnahme, Emoji-Picker, Monitor-Profile, Update-Weg
   (`rice-update`) und Bluetooth nach längerer Wiedergabe.
 
-## Nächste Schritte (nach v1.3.0)
+## Erledigt (29.12.)
+
+- v1.7.0: Nachtmodus (`rice-night`), Gaming-Modus (`rice-game`), fünf
+  Oberflächen-Stile, fünf Leisten-Layouts, Medienplayer (`rice-player`),
+  Hyprland-Lua-Fixes (`hl.config`/`hl.dsp` in Einstellungen, Idle, Abmelden),
+  Fokus-Ringe im Einstellungsfenster, frische Screenshots.
+
+## Nächste Schritte
 
 - Sperrbildschirm: Szenario gezielt nachstellen, sobald ein Testrechner oder
   eine Wegwerf-Session verfügbar ist.
