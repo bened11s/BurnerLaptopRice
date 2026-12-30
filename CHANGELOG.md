@@ -1,5 +1,29 @@
 # Änderungen
 
+## v1.9.0
+
+- **Schnellregler in den Quick Settings**: Helligkeit (`brightnessctl`) und
+  Lautstärke (`pactl`) lassen sich im Einstellungsfenster jetzt direkt mit
+  Reglern einstellen; beide zeigen den aktuellen Prozentwert und speichern
+  entprellt, damit beim Ziehen nicht pro Pixel ein Prozess gestartet wird.
+- **Audio-Seite korrigiert**: Die Regler für Ausgabe- und Mikrofonlautstärke
+  starteten bisher immer bei 80 %, unabhängig vom tatsächlichen Pegel. Sie
+  lesen jetzt den aktuellen Pegel (`pactl get-sink-volume` bzw.
+  `get-source-volume`), zeigen ihn an und begrenzen auf 0–100 %.
+- **Darstellung**: Änderungen an Rundung, Deckkraft, Schriftgröße und
+  Schriftstärke aktualisieren auch das Einstellungsfenster selbst (Rundung
+  wirkt sofort auf die Oberfläche, nicht erst nach erneutem Öffnen).
+- **Ruhezeiten**: Die System-Seite zeigt die tatsächlich aktive
+  `idle.conf` aus dem State-Ordner an (statt immer der Repo-Vorlage), und
+  „Idle-Konfiguration bearbeiten“ öffnet genau diese Datei, wenn eigene
+  Zeiten gespeichert sind.
+- **Idle-Dimmen korrigiert**: `hypridle.conf` und die vom Einstellungsfenster
+  erzeugte `idle.conf` nutzten `brightnessctl -s set 10` – das ist der rohe
+  Wert 10 von z. B. 65535 (praktisch schwarz), nicht 10 %. Jetzt steht dort
+  `set 10%`; `rice-doctor` prüft beide Idle-Dateien auf diese Falle.
+- **Kleinkram**: Veralteter Pfadhinweis in `rice-update --help` korrigiert
+  (`~/projects/Cinder`).
+
 ## v1.8.0
 
 - **Leisten-Feinheiten** (`rice-bar`): Höhe, Abstand oben, Seitenabstand und

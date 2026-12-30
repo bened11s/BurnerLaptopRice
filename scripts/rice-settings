@@ -257,7 +257,11 @@ run_action() {
 		emoji)            "$SCRIPTS/rice-emoji" ;;
 		record)           "$SCRIPTS/rice-record" && notify "Aufnahme läuft" ;;
 		record-stop)      "$SCRIPTS/rice-record" --stop ;;
-		idle-edit)        setsid $EDITOR "$CONF/hypridle.conf" ;;
+		idle-edit)
+			idle_file="$STATE/idle.conf"
+			[ -f "$idle_file" ] || idle_file="$CONF/hypridle.conf"
+			setsid $EDITOR "$idle_file"
+			;;
 		doctor)           kitty -e "$SCRIPTS/rice-doctor" ;;
 		smoke)            kitty -e "$SCRIPTS/rice-smoke" ;;
 		doctor-fix)       kitty -e "$SCRIPTS/rice-doctor" --fix ;;

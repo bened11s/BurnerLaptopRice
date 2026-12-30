@@ -33,7 +33,7 @@ Hyprland 0.57+**.
 | **Emoji** | Picker aus der Unicode-Datenbank (`SUPER + Period`), Auswahl in der Zwischenablage |
 | **Tastenkürzel** | durchsuchbare Übersicht der aktiven Binds (`SUPER + K`) |
 | **Monitore** | Anordnung im Fenster ändern (Monitore per Drag & Drop verschieben, Drehung, Skalierung, Ein/Aus – wirkt sofort), Profile speichern/wechseln (`SUPER + ALT + M`), Schutz vor Abschalten des aktiven Monitors |
-| **Einstellungen** | GTK-Fenster (`SUPER + SHIFT + G`): Seitenleiste mit Suche, Karten mit Schaltern und Reglern – Aussehen (Wallpaper-Bibliothek, Theme, Konto), Leisten-Layout (Pillen, Dynamic Island, Notch, Leiste, Minimal), Darstellung, Leiste, Quick Settings, Benachrichtigungen, Audio, Netzwerk, Bluetooth, Akku, Energie, Fenster, Workspaces, Maus & Touchpad, Tastatur & Tastenkürzel, Autostart, Sperre & Standby, Monitore, Backup & Restore, Systeminfo, Sprache, Plugins, Über, System, Sitzung |
+| **Einstellungen** | GTK-Fenster (`SUPER + SHIFT + G`): Seitenleiste mit Suche, Karten mit Schaltern und Reglern – Aussehen (Wallpaper-Bibliothek, Theme, Konto), Leisten-Layout (Pillen, Dynamic Island, Notch, Leiste, Minimal), Darstellung (Presets, Rundung, Deckkraft, Schrift), Leiste (Module, Feinheiten), Quick Settings (Schalter, Helligkeit, Lautstärke, Nacht-Temperatur), Benachrichtigungen, Audio, Netzwerk, Bluetooth, Akku, Energie, Fenster, Workspaces, Maus & Touchpad, Tastatur & Tastenkürzel, Autostart, Sperre & Standby, Monitore, Backup & Restore, Systeminfo, Sprache, Plugins, Über, System, Sitzung |
 | **Darstellung** | Rundung, Deckkraft, Schriftgröße/-stärke, Oberflächen-Stile (Klar, Liquid Glass, Aurora, Neon, Flach) und Presets (Klar, Glas, Aurora, Neon, Flach, Kompakt) – `rice-appearance`, schreibt `waybar/style.css` aus `style.css.in` plus Stil- und Layout-Overlay |
 | **Leiste** | Module einzeln an/aus (CPU/GPU/RAM, Medien, Tray, Glocke, 12-h-Uhr) und Feinheiten (Höhe, Abstand oben, Seitenabstand, Modulabstand) – `rice-bar`, Zustand in `$STATE/bar.json` |
 | **Leisten-Layout** | Fünf Formen: Pillen, Dynamic Island, Notch, Leiste, Minimal – `rice-bar set layout <name>`, Overlay `config/waybar/layout-<name>.css.in`; kombinierbar mit allen Oberflächen-Stilen und Feinheiten |
@@ -263,6 +263,16 @@ Tasten: `Leertaste` Play/Pause, `←`/`→` ±5 s, `n`/`p` Titel, `Tab` Player
 wechseln, `r` neu laden, `q`/`Esc` beenden. Cover werden unter
 `~/.cache/burner-rice/player/cover/` zwischengespeichert; Farben kommen aus
 `config/kitty/colors.conf` (Theme/Matugen).
+
+## Schnellregler
+
+Unter **Quick Settings** bündelt das Einstellungsfenster die häufigsten
+Schalter (WLAN, Bluetooth, Nicht stören, Ton, Nachtmodus, Gaming-Modus),
+Regler für **Helligkeit** und **Lautstärke** sowie die Nachtmodus-Temperatur.
+Die Regler zeigen den aktuellen Prozentwert und wirken sofort; die Audio-Seite
+liest Ausgabe- und Mikrofonpegel jetzt ebenfalls korrekt aus PipeWire/Pulse.
+
+![Quick Settings](docs/quick.jpg)
 
 ## Wenn etwas klemmt
 

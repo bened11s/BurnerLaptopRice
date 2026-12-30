@@ -2335,6 +2335,15 @@ class SettingsWindow(Gtk.ApplicationWindow):
 
         def save(key, value):
             run(f"{script('rice-appearance')} set {key} {value}")
+            try:
+                if key == "alpha":
+                    self.appearance[key] = float(value)
+                elif key in ("radius", "size", "weight"):
+                    self.appearance[key] = int(value)
+            except (TypeError, ValueError):
+                pass
+            if key == "radius":
+                self.apply_css()
 
         radius_scale = self._ui_scale(radius, 0, 40, 1, lambda v: save("radius", int(v)))
         radius_scale.set_draw_value(True)
@@ -3119,7 +3128,10 @@ class SettingsWindow(Gtk.ApplicationWindow):
         run_threaded(shq(script("rice-backup")), done)
 
     def page_system(self):
-        idle = out(f"grep -oP 'timeout = \\K[0-9]+' {RICE}/config/hypr/hypridle.conf 2>/dev/null | paste -sd'/' -") or "unbekannt"
+        idle_conf = os.path.join(STATE, "idle.conf")
+        if not os.path.exists(idle_conf):
+            idle_conf = os.path.join(RICE, "config", "hypr", "hypridle.conf")
+        idle = out(f"grep -oP 'timeout = \\K[0-9]+' {shq(idle_conf)} 2>/dev/null | paste -sd'/' -") or "unbekannt"
 
         return page_body(
             text_label("System", "page-title"),
@@ -3315,6 +3327,26 @@ class SettingsWindow(Gtk.ApplicationWindow):
         def pick_night_temp(value, label):
             self.action(f"{script('rice-night')} set {value}", f"Nachtmodus: {label}", refresh=True)
 
+        # Schnellregler für Helligkeit und Lautstärke
+        controls = []
+        brightness = _brightness_percent()
+        if brightness is not None:
+            bright_scale = self._ui_scale(
+                brightness, 5, 100, 1,
+                lambda v: run(f"brightnessctl set {int(v)}%"), delay=120,
+            )
+            bright_scale.set_draw_value(True)
+            controls.append(card_row(
+                "Helligkeit", "Bildschirmhelligkeit in Prozent (5–100)", bright_scale,
+            ))
+        volume = _pactl_target_volume("@DEFAULT_SINK@", "sink")
+        vol_scale = self._ui_scale(
+            volume, 0, 100, 1,
+            lambda v: run(f"pactl set-sink-volume @DEFAULT_SINK@ {int(v)}%"), delay=120,
+        )
+        vol_scale.set_draw_value(True)
+        controls.append(card_row("Lautstärke", "Ausgabepegel in Prozent", vol_scale))
+
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         actions.append(pill("Screenshot", lambda: self.action(
             f"{RICE}/config/hypr/scripts/screenshot.sh region", "Screenshot-Overlay geöffnet", refresh=False)))
@@ -3333,6 +3365,8 @@ class SettingsWindow(Gtk.ApplicationWindow):
                 card_row("Nachtmodus", "Blaulichtfilter (Farbtemperatur)", night_sw),
                 card_row("Gaming-Modus", "Leistung + Benachrichtigungen stumm", game_sw),
             ),
+            group("Schnellregler"),
+            card(*controls),
             group("Nachtmodus"),
             card(chip_row(
                 "Farbtemperatur",
@@ -3390,8 +3424,12 @@ class SettingsWindow(Gtk.ApplicationWindow):
         src_mute_sw = self._toggle_switch(src_mute, "pactl set-source-mute @DEFAULT_SOURCE@ toggle",
                                           "pactl set-source-mute @DEFAULT_SOURCE@ toggle",
                                           "Mikrofon stumm", "Mikrofon aktiv", refresh=False)
-        sink_vol = self._ui_scale(80, 0, 100, 1, lambda v: run(f"pactl set-sink-volume @DEFAULT_SINK@ {int(v)}%"))
-        src_vol = self._ui_scale(80, 0, 100, 1, lambda v: run(f"pactl set-source-volume @DEFAULT_SOURCE@ {int(v)}%"))
+        sink_vol = self._ui_scale(_pactl_target_volume("@DEFAULT_SINK@", "sink"), 0, 100, 1,
+                                  lambda v: run(f"pactl set-sink-volume @DEFAULT_SINK@ {int(v)}%"))
+        sink_vol.set_draw_value(True)
+        src_vol = self._ui_scale(_pactl_target_volume("@DEFAULT_SOURCE@", "source"), 0, 100, 1,
+                                 lambda v: run(f"pactl set-source-volume @DEFAULT_SOURCE@ {int(v)}%"))
+        src_vol.set_draw_value(True)
 
         widgets = [
             group("Wiedergabe"),
@@ -4257,13 +4295,32 @@ def write_idle(data):
                   "    on-timeout = hyprctl dispatch 'hl.dsp.dpms({action = \"off\"})'",
                   "    on-resume = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'", "}", ""]
     if dim > 0:
-        lines += ["listener {", f"    timeout = {dim}", "    on-timeout = brightnessctl -s set 10",
+        lines += ["listener {", f"    timeout = {dim}", "    on-timeout = brightnessctl -s set 10%",
                   "    on-resume = brightnessctl -r", "}", ""]
     if suspend > 0:
         lines += ["listener {", f"    timeout = {suspend}", "    on-timeout = systemctl suspend", "}", ""]
     os.makedirs(STATE, exist_ok=True)
     with open(os.path.join(STATE, "idle.conf"), "w") as fh:
         fh.write("\n".join(lines))
+
+
+def _pactl_target_volume(target: str, kind: str = "sink") -> int:
+    raw = out(f"pactl get-{kind}-volume {shq(target)} 2>/dev/null")
+    match = re.search(r"(\d+)%", raw)
+    if not match:
+        return 0
+    return max(0, min(100, int(match.group(1))))
+
+
+def _brightness_percent():
+    try:
+        current = int(out("brightnessctl get 2>/dev/null").strip())
+        maximum = int(out("brightnessctl max 2>/dev/null").strip())
+    except (TypeError, ValueError):
+        return None
+    if maximum <= 0:
+        return None
+    return max(1, min(100, round(current * 100 / maximum)))
 
 
 def _pactl_percent(item):

@@ -7,7 +7,7 @@
 #   rice-update --force    auch mit lokalen Änderungen aktualisieren (stash)
 #
 # Das Repo wird nur aktualisiert, wenn es ein Git-Checkout ist
-# (~/projects/BurnerLaptopRice). Die installierte Kopie unter
+# (~/projects/Cinder). Die installierte Kopie unter
 # ~/.local/share/burner-rice kennt kein Git – dort hilft nur ein erneutes
 # install.sh aus dem Checkout.
 

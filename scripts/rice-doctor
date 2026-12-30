@@ -71,6 +71,18 @@ if grep -q 'hyprctl eval' "$RICE_DIR/scripts/rice-settings-gui" 2>/dev/null; the
 else
 	say_warn "Einstellungen nutzen kein hyprctl eval"
 fi
+dim_ok=1
+for idle_file in "$RICE_DIR/config/hypr/hypridle.conf" "$STATE/idle.conf"; do
+	[ -f "$idle_file" ] || continue
+	if grep -Eq 'brightnessctl -s set 10([^%]|$)' "$idle_file" 2>/dev/null; then
+		dim_ok=0
+	fi
+done
+if [ "$dim_ok" -eq 1 ]; then
+	say_ok "Idle: Dimmen in Prozent (brightnessctl set 10%)"
+else
+	say_bad "Idle: brightnessctl set 10 ohne Prozent (wird fast schwarz; 10% nutzen)"
+fi
 say_ok "Keybinds geladen: $(hyprctl -j binds 2>/dev/null | jq 'length')"
 
 section "Dienste"

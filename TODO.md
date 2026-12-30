@@ -1,6 +1,6 @@
 # TODO
 
-Stand: 30.12.2026 · BurnerLaptopRice v1.8.0
+Stand: 30.12.2026 · BurnerLaptopRice v1.9.0
 
 ## Offen
 
@@ -23,6 +23,13 @@ Stand: 30.12.2026 · BurnerLaptopRice v1.8.0
 
 ## Erledigt (30.12.)
 
+- v1.9.0: Schnellregler für Helligkeit und Lautstärke in den Quick Settings;
+  Audio-Seite liest den tatsächlichen Ausgabe-/Mikrofonpegel statt fest 80 %;
+  Darstellungs-Regler aktualisieren das Einstellungsfenster live (Rundung);
+  System-Seite und „Idle bearbeiten“ nutzen die aktive State-`idle.conf`;
+  Idle-Dimmen auf `brightnessctl -s set 10%` korrigiert (vorher roher Wert 10
+  = fast schwarz); `rice-doctor` prüft das; Pfadhinweis in `rice-update`
+  korrigiert.
 - v1.8.0: Leisten-Feinheiten (`height`, `margin_top`, `margin_side`,
   `spacing` in `rice-bar`, Regler im Einstellungsfenster, Rofi-Menü,
   `geometry`/`reset-geometry`), Darstellungs-Presets (`rice-appearance preset
